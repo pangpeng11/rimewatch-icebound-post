@@ -16,7 +16,7 @@ export function loadFlightScenario(game, scenario) {
     c.selectedSortieId=baseId; game.launchSortie(false);
     const d=game.sortie.destStrip, r=d.headingDeg*PI/180, st=game.flightState, yaw=r-.08, pitch=-.065, spd=76*.514444;
     const x=d.x-sin(r)*1040-cos(r)*325, z=d.z+cos(r)*1040-sin(r)*325, y=1260*.3048, atmo=sampleAtmosphereLayer(1260,game.sortie.front,x,z,0);
-    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt:1260,yawRad:yaw,pitchRad:pitch,rollRad:.2,throttle:.84,flaps:0,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:sin(pitch)*spd,iceLoad:.58,peakIceLoad:.64,fuelKg:59,dilemmaPinned:true,dilemmaChoice:1});
+    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt:1260,yawRad:yaw,pitchRad:pitch,rollRad:.2,gLoad:1/cos(.2),throttle:.84,flaps:0,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:sin(pitch)*spd,iceLoad:.58,peakIceLoad:.64,fuelKg:59,dilemmaPinned:true,dilemmaChoice:1});
     clearWp(st); triggerDeiceCycle(st,game.sortie.airframe); step(st,{throttleDelta:0,pitch:0,roll:0,rudder:0,brakes:false});
     game.cameraMode='chase'; game.showCoverBanner=game.coverCameraAngle=true;
     spawnShedIceChunks(game.aircraft,st,44,true,true); game.stepVisualsOnly(.02); game.refreshGuidance3d(); return true;

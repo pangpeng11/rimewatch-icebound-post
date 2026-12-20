@@ -200,11 +200,8 @@ function makeCloudTexture(storm = false) {
 }
 
 function buildIcingCloudDeck(parent) {
-  const geo=new TH.BufferGeometry();
-  geo.setAttribute('position',new BufferAttribute(new Float32Array([-1,-.5,0,1,-.5,0,1,.5,0,-1,.5,0,0,-.5,-1,0,-.5,1,0,.5,1,0,.5,-1]),3));
-  geo.setAttribute('uv',new BufferAttribute(new Float32Array([0,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1]),2)); geo.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
-  const mat=tMat(makeCloudTexture(),.48), im=new InstancedMesh(geo,mat,80), slots=[];
-  for(let i=0;i<240&&slots.length<80;i++){const [cx,cz]=hashXZ(i,16500); if(!FJORD_STRIPS.some((s)=>hypot(cx-s.x,cz-s.z)<1650)) slots.push({cx,cz,fy:((i*73)%100)/100,rx:460+(i%6)*135,ry:165+(i%4)*48,rz:420+((i*3)%5)*125,r:i*.4});}
+  const mat=tMat(makeCloudTexture(),.48), im=new InstancedMesh(new Pln(2,1),mat,36), slots=[];
+  for(let i=0;i<240&&slots.length<36;i++){const [cx,cz]=hashXZ(i,16500); if(!FJORD_STRIPS.some((s)=>hypot(cx-s.x,cz-s.z)<1650)) slots.push({cx,cz,fy:((i*73)%100)/100,rx:380+(i%6)*110,ry:120+(i%4)*32,rz:1,r:Math.atan2(-cx,-cz)});}
   im.count=slots.length; parent.add(im); return {im,mat,slots};
 }
 
@@ -235,8 +232,8 @@ function buildSnowSquallShafts(parent) {
   const mat=tMat(new TH.CanvasTexture(cv),.36), cMat=tMat(makeCloudTexture(true),.72), grp=new Group();
   [[4150,310,4680,1080,540,.22],[2950,320,-820,980,500,-.22],[-2600,315,2100,980,500,.25],[600,340,-1800,960,520,-.2]].forEach(([x,y,z,w,h,ry])=>{
     const sg=new Group(); sg.position.set(x,y,z); sg.rotation.y=ry;
-    for(const [ox,oz,rz] of [[0,0,.26],[90,-55,.24]]){const p=mk(new Pln(w,h),mat,ox,-40,oz); p.rotation.z=rz; sg.add(p);}
-    for(const [cx,cy,cz,pw,ph] of [[-180,h*.36,0,w*1.15,340],[210,h*.32,45,w*.95,290],[20,h*.42,-45,w*1.05,310]]) sg.add(mk(new Pln(pw,ph),cMat,cx,cy,cz));
+    const p=mk(new Pln(w,h),mat,0,-40,0); p.rotation.z=.26; sg.add(p);
+    for(const [cx,cy,cz,pw,ph] of [[-160,h*.36,0,w*1.15,320],[180,h*.34,35,w*.95,280]]) sg.add(mk(new Pln(pw,ph),cMat,cx,cy,cz));
     grp.add(sg);
   });
   parent.add(grp); return {grp,mat};

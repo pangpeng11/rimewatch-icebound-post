@@ -15,7 +15,7 @@ export function stepFlightPhysics(st, inp, sortie, strips, terrainFn, dt) {
   st.grossWeightKg=st.emptyKg+st.fuelKg+st.cargoKg+st.deiceFluidL*.9;
   const wR=st.grossWeightKg/af.maxGrossKg, approxG=st.onGround?1:min(3.5,max(1,st.gLoad||1));
   const aero=getIcingAerodynamicEffects(st.iceLoad,af.stallKt,wR,approxG,st.asymIceBias||0);
-  const effStall=aero.stallSpeedKt*(st.flaps===2?.86:st.flaps===1?.93:1), flapDrag=st.flaps===2?1.38:st.flaps===1?1.15:1, gearDrag=st.gearDown&&af.id==='amphibian'?1.14:1;
+  const flapM=st.flaps===2?.86:st.flaps===1?.93:1, effStall=aero.stallSpeedKt*flapM, flapDrag=st.flaps===2?1.38:st.flaps===1?1.15:1, gearDrag=st.gearDown&&af.id==='amphibian'?1.14:1;
   st.stallSpeedKt=effStall;
 
   const effThr=st.fuelKg>.05?st.throttle:0;
@@ -58,6 +58,7 @@ export function stepFlightPhysics(st, inp, sortie, strips, terrainFn, dt) {
   const pVy=st.vy; st.vy=st.onGround?0:justLifted?tVy:st.vy+(tVy-st.vy)*min(1,3.6*stepDt);
   const rawG=st.onGround?1:cl((st.stalling?.85:1/max(.35,cos(st.rollRad)))+(st.vy-pVy)/(stepDt*9.81),.3,3.2);
   st.gLoad=st.onGround?1:st.gLoad+(rawG-st.gLoad)*min(1,6*stepDt);
+  st.stallSpeedKt=aero.levelStallKt*Math.sqrt(cl(st.gLoad,1,3.5))*flapM; st.stallMarginKt=st.airspeedKt-st.stallSpeedKt;
   if(!st.onGround){st.maxGLoad=max(st.maxGLoad,st.gLoad); st.maxBankDeg=max(st.maxBankDeg,(abs(st.rollRad)*180)/PI);}
 
   if(st.onGround){st.vx=sin(st.yawRad)*newMs; st.vz=-cos(st.yawRad)*newMs;}
