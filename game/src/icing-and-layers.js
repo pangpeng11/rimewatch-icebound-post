@@ -27,7 +27,7 @@ export function stepWingIcing(st, atmo, _af, dt) {
   }
   if(atmo.accretionRate>0&&!st.onGround){st.iceLoad=min(1,st.iceLoad+atmo.accretionRate*cl(st.airspeedKt/95,.25,1.45)*(st.bootActiveTimer>0?.25:1)*dt); st.timeInIcingSec=(st.timeInIcingSec||0)+dt;}
   else if(atmo.meltRate>0) st.iceLoad=max(0,st.iceLoad-atmo.meltRate*dt);
-  const worn=max(0,(82-(st.bootHealthPct??100))/50);
+  const worn=max(0,(84-(st.bootHealthPct??100))/42);
   st.asymIceBias=st.iceLoad>.14?cl(worn*st.iceLoad*1.15,0,.55):0; st.asymRollTrimDeg=rnd(st.asymIceBias*14);
   const tf=atmo.tempC>1?max(0,st.iceLoad*.4):min(1,st.iceLoad*1.15+(atmo.inCloud?.14:0));
   st.windshieldFrost+=(tf-st.windshieldFrost)*min(1,dt*(tf>st.windshieldFrost?.45:.62));
@@ -49,7 +49,7 @@ export function triggerDeiceCycle(st, af) {
 
 export function computeIcingDilemma(st, sortie, strips, terrainFn, atmo) {
   const f=sortie.front, af=sortie.airframe, spd=max(40,st.airspeedKt), wR=st.grossWeightKg/af.maxGrossKg;
-  const aero=getIcingAerodynamicEffects(st.iceLoad,af.stallKt,wR,1), mgn=rnd(st.stallMarginKt??(spd-aero.levelStallKt)), burn=max(.6,af.fuelBurnKgMin*(.65+.55*st.throttle)*aero.dragMultiplier);
+  const aero=getIcingAerodynamicEffects(st.iceLoad,af.stallKt,wR,1), mgn=rnd(st.airspeedKt)-rnd(st.stallSpeedKt??aero.levelStallKt), burn=max(.6,af.fuelBurnKgMin*(.65+.55*st.throttle)*aero.dragMultiplier);
   const hR=(st.headingDeg*PI)/180, maxG=max(terrainFn(st.x,st.z),terrainFn(st.x+sin(hR)*950,st.z-cos(hR)*950))*3.28084;
   const wB=f.surfaceTempC>=.4, dFt=rnd(wB?max(380,f.warmLowMaxFt-90):max(450,f.icingBaseFt-280));
   const clr=rnd(dFt-maxG), dFl=max(5,rnd((max(250,st.altFt-dFt)/420)*burn*1.18)), gustLow=rnd(f.windKt+f.gustKt+4);

@@ -132,22 +132,22 @@ export function evaluateJobDiscipline(st, sortie) {
   return {passed,detail};
 }
 
-export function createFlightState(sortie, loadout, cond) {
-  const o=sortie.originStrip, af=sortie.airframe, hR=(o.headingDeg*PI)/180, off=o.lengthM*.44;
-  const fuelKg=cl(loadout.fuelKg,25,af.maxFuelKg), cargoKg=cl(loadout.cargoKg,0,af.maxCargoKg), deiceFluidL=cl(loadout.deiceFluidL,0,af.maxFluidL);
-  const wornCap=(cond.bootHealthPct??100)<80?max(1,af.maxCycles-1):af.maxCycles;
+export function createFlightState(s, l, cond) {
+  const o=s.originStrip, af=s.airframe, hR=o.headingDeg*PI/180, off=o.lengthM*.44;
+  const fuelKg=cl(l.fuelKg,25,af.maxFuelKg), cargoKg=cl(l.cargoKg,0,af.maxCargoKg), deiceFluidL=cl(l.deiceFluidL,0,af.maxFluidL);
+  const wornCap=(cond.bootHealthPct??100)<80?max(1,af.maxCycles-1):af.maxCycles, ii=s.startState.initialIce;
   return {
-    sortieId:sortie.id,phase:'TAKEOFF',elapsedSec:0,x:o.x-sin(hR)*off,y:o.elevFt*FT_M+2.1,z:o.z+cos(hR)*off,
+    sortieId:s.id,phase:'TAKEOFF',elapsedSec:0,x:o.x-sin(hR)*off,y:o.elevFt*FT_M+2.1,z:o.z+cos(hR)*off,
     vx:sin(hR)*1.5,vy:0,vz:-cos(hR)*1.5,pitchRad:.02,rollRad:0,yawRad:hR,headingDeg:o.headingDeg,
     airspeedKt:3,groundSpeedKt:3,altFt:o.elevFt+7,aglFt:0,maxAglFt:0,vsiFpm:0,gLoad:1,maxGLoad:1,maxBankDeg:0,
-    throttle:.28,flaps:1,gearDown:true,brakesOn:false,landingLights:sortie.job.id==='night_beacon'||sortie.front.darkFactor>.35,
+    throttle:.28,flaps:1,gearDown:true,brakesOn:false,landingLights:s.job.id==='night_beacon'||s.front.darkFactor>.35,
     onGround:true,onWater:o.surface==='water',stalling:false,buffet:0,stallMarginKt:0,stallSpeedKt:af.stallKt,minStallMarginAirborneKt:99,
     emptyKg:af.emptyKg,fuelKg,startFuelKg:fuelKg,cargoKg,deiceFluidL,grossWeightKg:af.emptyKg+fuelKg+cargoKg+deiceFluidL*.9,
-    iceLoad:sortie.startState.initialIce,peakIceLoad:sortie.startState.initialIce,windshieldFrost:sortie.startState.initialIce*.7,asymIceBias:0,asymRollTrimDeg:0,
+    iceLoad:ii,peakIceLoad:ii,windshieldFrost:ii*.7,asymIceBias:0,asymRollTrimDeg:0,
     deiceCyclesLeft:min(wornCap,Math.floor(deiceFluidL/(af.deiceType==='alcohol'?4.5:2))),deiceCyclesMax:wornCap,
     bootActiveTimer:0,bootHealthPct:cond.bootHealthPct,bootsUsedCount:0,pendingShedTotal:0,pendingShedRemaining:0,shedBurstPending:0,
-    lastBootMessage:'',timeInIcingSec:0,oatC:sortie.front.surfaceTempC,currentLayer:'WARM',layersCrossed:{WARM:false,ICING:false,CLEAR:false},
-    dilemmaChoice:0,dilemmaPinned:false,waypoints:sortie.waypoints.map((w)=>({...w,done:false})),
+    lastBootMessage:'',timeInIcingSec:0,oatC:s.front.surfaceTempC,currentLayer:'WARM',layersCrossed:{WARM:false,ICING:false,CLEAR:false},
+    dilemmaChoice:0,dilemmaPinned:false,waypoints:s.waypoints.map((w)=>({...w,done:false})),
     dropsCompleted:0,dropsHit:0,activeParachutes:[],surveyGoodSec:0,touchdownFpm:0,touchdownRollFrac:0,
     landedStripId:null,outcomeReason:'',crashSummary:'',warnings:[],controlAileron:0,controlElevator:0,controlRudder:0,
   };
@@ -186,7 +186,7 @@ function updateJobProgress(st, atmo, terrainFn, dt) {
 }
 function updateHudWarnings(st, sortie, atmo) {
   const w=[];
-  if(st.stalling) w.push('STALL · LOWER NOSE + POWER'); else if(!st.onGround&&st.stallMarginKt<10) w.push(`LOW STALL MARGIN +${rnd(st.stallMarginKt)} KT`);
+  if(st.stalling) w.push('STALL · LOWER NOSE + POWER'); else if(!st.onGround&&st.stallMarginKt<10) w.push(`LOW STALL MARGIN +${rnd(st.airspeedKt)-rnd(st.stallSpeedKt)} KT`);
   if(st.iceLoad>=.48) w.push(`HEAVY WING ICE ${rnd(st.iceLoad*100)}%`); else if(atmo.layer==='ICING') w.push(`ICING LAYER ${atmo.tempC.toFixed(1)}°C`);
   if(st.fuelKg<24) w.push(`LOW FUEL ${rnd(st.fuelKg)} KG`);
   if(sortie.job.id==='medevac'&&st.gLoad>1.75) w.push(`MEDEVAC G-LIMIT ${st.gLoad.toFixed(1)}G`);

@@ -11,7 +11,7 @@ export function createFjordWorld(scene) {
   sunLight.position.set(1600,1000,1200); fill.position.set(-1400,750,-1200); scene.add(hemiLight,sunLight,fill);
 
   const skyMesh=new Mesh(new Sph(17500,24,16),new MeshBasicMaterial({side:TH.BackSide,vertexColors:true,fog:false}));
-  const sunDisc=new Mesh(new TH.CircleGeometry(440,20),bas(0xffdaa3,.9,{fog:false}));
+  const sunDisc=new Mesh(new TH.CircleGeometry(440,20),bas(0xffdaa3,.8,{fog:false}));
   const auroraMesh=buildAuroraCurtain(), auroraMat=auroraMesh.material;
   wg.add(skyMesh,sunDisc,auroraMesh);
 
@@ -29,7 +29,7 @@ export function createFjordWorld(scene) {
   tGeo.setAttribute('color',new BufferAttribute(cols,3));
   wg.add(new Mesh(tGeo,new MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:.06,flatShading:true})));
 
-  const waterMat=std(0x081e3a,.14,{metalness:.58}); wg.add(mk(new Pln(SIZE,SIZE),waterMat,0,0,0,-PI/2));
+  const waterMat=std(0x07192e,.86,{metalness:.04}); wg.add(mk(new Pln(SIZE,SIZE),waterMat,0,0,0,-PI/2));
   const floeIm=new InstancedMesh(new Cyl(1,1.12,.55,6),std(0xd8edf8,.5),165); let fi=0;
   for(let i=0;i<620&&fi<165;i++){const [fx,fz]=hashXZ(i,16500); if(sampleTerrainHeight(fx,fz)<-4){const r=10+(i%7)*5.2; setIm(floeIm,fi++,fx,.25,fz,i*1.1,r,1,r*.72);}}
   floeIm.count=fi; floeIm.instanceMatrix.needsUpdate=true; wg.add(floeIm);
@@ -81,10 +81,10 @@ export function sampleTerrainHeight(x, z) {
   for(const s of FJORD_STRIPS){
     const dx=x-s.x, dz=z-s.z, d=hypot(dx,dz), fR=max(460,s.lengthM*.65), bR=fR+580, sY=s.surface==='water'?-14:s.elevFt*FT_M;
     if(d<bR){const t=d<=fR?1:1-(d-fR)/(bR-fR), sm=t*t*(3-2*t); h=h*(1-sm)+sY*sm;}
-    if(d>=fR&&d<2150){
+    if(d>=fR&&d<2450){
       const r=(s.headingDeg*PI)/180, al=abs(dx*sin(r)-dz*cos(r)), cr=abs(dx*cos(r)+dz*sin(r));
-      if(al<2050&&cr<540){
-        const uA=al<=1550?1:1-(al-1550)/500, uC=cr<=220?1:1-(cr-220)/320, sm=uA*uA*(3-2*uA)*uC*uC*(3-2*uC), ceil=sY+max(0,al-s.lengthM*.55)*.045;
+      if(al<2350&&cr<540){
+        const uA=al<=1850?1:1-(al-1850)/500, uC=cr<=220?1:1-(cr-220)/320, sm=uA*uA*(3-2*uA)*uC*uC*(3-2*uC), ceil=sY+max(0,al-s.lengthM*.55)*.042;
         if(h>ceil) h=h*(1-sm)+ceil*sm;
       }
     }
@@ -92,26 +92,27 @@ export function sampleTerrainHeight(x, z) {
   return h;
 }
 
-export function applyWeatherFrontVisuals(world, scene, f) {
-  world.activeFront=f;
-  const pos=world.skyMesh.geometry.attributes.position, cols=new Float32Array(pos.count*3);
+export function applyWeatherFrontVisuals(w, scene, f) {
+  const {activeFront:_,skyMesh,sunLight,hemiLight,sunDisc,auroraMat,auroraMesh,cloudGroup,snowField,snowShafts,windsocks}=w;
+  w.activeFront=f;
+  const pos=skyMesh.geometry.attributes.position, cols=new Float32Array(pos.count*3);
   const cT=new Color(f.skyTopHex), cM=new Color(f.skyMidHex), cH=new Color(f.skyHorizonHex), c=new Color();
   for(let i=0;i<pos.count;i++){
     const ny=max(0,min(1,pos.getY(i)/17500));
-    if(ny<.13) c.copy(cH).lerp(cM,ny/.13); else c.copy(cM).lerp(cT,min(1,(ny-.13)/.45));
+    if(ny<.105) c.copy(cH).lerp(cM,ny/.105); else c.copy(cM).lerp(cT,min(1,(ny-.105)/.28));
     cols[i*3]=c.r; cols[i*3+1]=c.g; cols[i*3+2]=c.b;
   }
-  world.skyMesh.geometry.setAttribute('color',new BufferAttribute(cols,3));
+  skyMesh.geometry.setAttribute('color',new BufferAttribute(cols,3));
   const el=f.sunElevDeg*PI/180, az=f.sunAzimDeg*PI/180, sx=sin(az)*cos(el)*13500, sy=sin(el)*13500, sz=-cos(az)*cos(el)*13500;
-  world.sunLight.position.set(sx,sy,sz); world.sunLight.color.set(f.sunColorHex); world.sunLight.intensity=1.78-f.darkFactor*.65; world.hemiLight.intensity=1.24-f.darkFactor*.35;
-  world.sunDisc.position.set(sx*.95,sy*.95,sz*.95); world.sunDisc.lookAt(0,0,0); world.sunDisc.material.color.set(f.sunColorHex); world.sunDisc.visible=f.darkFactor<.42;
-  world.auroraMat.opacity=min(.92,f.auroraStrength*1.25); world.auroraMesh.visible=f.auroraStrength>.05;
+  sunLight.position.set(sx,sy,sz); sunLight.color.set(f.sunColorHex); sunLight.intensity=1.78-f.darkFactor*.65; hemiLight.intensity=1.24-f.darkFactor*.35;
+  sunDisc.position.set(sx*.95,sy*.95,sz*.95); sunDisc.lookAt(0,0,0); sunDisc.material.color.set(f.sunColorHex); sunDisc.visible=f.darkFactor<.42;
+  auroraMat.opacity=min(.96,f.auroraStrength*1.65); auroraMesh.visible=f.auroraStrength>.05;
   scene.fog=new TH.FogExp2(f.fogHex,1/max(4600,f.visibilityM*1.8)); scene.background=new Color(f.fogHex);
   const bM=f.icingBaseFt*FT_M, tM=f.icingTopFt*FT_M;
-  world.cloudGroup.slots.forEach((s,i)=>setIm(world.cloudGroup.im,i,s.cx,bM+s.fy*(tM-bM),s.cz,s.r,s.rx,s.ry,s.rz));
-  world.cloudGroup.im.instanceMatrix.needsUpdate=true; world.cloudGroup.mat.opacity=.44+f.moisturePeak*.22; world.snowField.mat.opacity=.18+f.snowDensity*.44;
-  if(world.snowShafts) world.snowShafts.mat.opacity=.26+f.snowDensity*.48;
-  for(const ws of world.windsocks) ws.rotation.y=-((f.windDirDeg+180)*PI)/180;
+  cloudGroup.slots.forEach((s,i)=>setIm(cloudGroup.im,i,s.cx,bM+s.fy*(tM-bM),s.cz,s.r,s.rx,s.ry,s.rz));
+  cloudGroup.im.instanceMatrix.needsUpdate=true; cloudGroup.mat.opacity=.38+f.moisturePeak*.22; snowField.mat.opacity=.18+f.snowDensity*.44;
+  if(snowShafts) snowShafts.mat.opacity=.22+f.snowDensity*.32;
+  for(const ws of windsocks) ws.rotation.y=-((f.windDirDeg+180)*PI)/180;
 }
 
 export function syncMissionMarkers(world, st, rwyHdg = 0) {
@@ -124,41 +125,38 @@ export function syncMissionMarkers(world, st, rwyHdg = 0) {
   }
 }
 
-export function updateWorldAnimation(world, st, camera, dt, t) {
-  const seq=floor(t*12)%7;
-  for(const r of world.rabbitLights){const lit=7-r.seq===seq; r.mesh.material.color.setHex(lit?0xfff8dc:0xb88635); r.mesh.scale.setScalar(lit?1.75:.95);}
-  for(const b of world.boats){const dr=((t*b[3])%1400)-700; b[4].position.set(b[0]+sin(b[2])*dr,0,b[1]-cos(b[2])*dr);}
-  for(const it of world.waypointMeshes){if(it.wp.kind!=='approach')it.mesh.rotation.y=t*.75; it.mesh.material.opacity=it.wp.done?.1:.76+.18*sin(t*4);}
-  while(world.chuteMeshes.length<st.activeParachutes.length){
-    const cg=new Group(); cg.add(new Mesh(new Sph(5.5,10,6,0,PI*2,0,PI*.55),bas(0xff8c2b,1,{side:DoubleSide})),mk(new Box(2.2,2.2,2.2),bas(0xf4eee1),0,-7,0));
-    world.missionGroup.add(cg); world.chuteMeshes.push(cg);
-  }
-  st.activeParachutes.forEach((p,i)=>{if(world.chuteMeshes[i])world.chuteMeshes[i].position.set(p.x,p.y+6,p.z);});
-  if(world.auroraMesh.visible&&world.activeFront){world.auroraMesh.position.set(camera.position.x,1520,camera.position.z);world.auroraMat.opacity=min(.96,world.activeFront.auroraStrength*(1.55+.15*sin(t*1.1)));}
-  if(!world.snowField.pts.visible) return;
-  const sf=world.snowField, p=sf.pos; sf.pts.position.copy(camera.position);
+export function updateWorldAnimation(w, st, cam, dt, t) {
+  const seq=floor(t*12)%7, {rabbitLights,boats,waypointMeshes,chuteMeshes,missionGroup,auroraMesh,auroraMat,activeFront,snowField:sf}=w;
+  for(const r of rabbitLights){const lit=7-r.seq===seq; r.mesh.material.color.setHex(lit?0xfff8dc:0xb88635); r.mesh.scale.setScalar(lit?1.75:.95);}
+  for(const b of boats){const dr=((t*b[3])%1400)-700; b[4].position.set(b[0]+sin(b[2])*dr,0,b[1]-cos(b[2])*dr);}
+  for(const it of waypointMeshes){if(it.wp.kind!=='approach')it.mesh.rotation.y=t*.75; it.mesh.material.opacity=it.wp.done?.1:.76+.18*sin(t*4);}
+  while(chuteMeshes.length<st.activeParachutes.length){const cg=new Group(); cg.add(new Mesh(new Sph(5.5,10,6,0,PI*2,0,PI*.55),bas(0xff8c2b,1,{side:DoubleSide})),mk(new Box(2.2,2.2,2.2),bas(0xf4eee1),0,-7,0)); missionGroup.add(cg); chuteMeshes.push(cg);}
+  st.activeParachutes.forEach((p,i)=>{if(chuteMeshes[i])chuteMeshes[i].position.set(p.x,p.y+6,p.z);});
+  if(auroraMesh.visible&&activeFront){auroraMesh.position.set(cam.position.x,1960,cam.position.z);auroraMat.opacity=min(.96,activeFront.auroraStrength*(1.62+.12*sin(t*1.1)));}
+  if(!sf.pts.visible) return;
+  const p=sf.pos; sf.pts.position.copy(cam.position);
   for(let i=0;i<sf.count;i++){p[i*3+1]-=16*dt; p[i*3]-=9*dt; if(p[i*3+1]<-55)p[i*3+1]+=110; if(p[i*3]<-110)p[i*3]+=220;}
   sf.pts.geometry.attributes.position.needsUpdate=true;
 }
 
 function buildAllFjordStrips(parent, rabbits, windsocks) {
   const mats={paved:std(0x1b222b,.86),gravel:std(0x3a342e,.88),snow:std(0xa8bfd4,.72),water:bas(0x144b70,.45)};
-  const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false});
+  const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(3.1,8,8), rSph=new Sph(3.8,8,8);
   const edges=[], greens=[], reds=[];
   for(const s of FJORD_STRIPS){
-    const g=new Group(), y=s.surface==='water'?.35:s.elevFt*FT_M+.35, rW=s.surface==='water'?54:36, L=s.lengthM;
-    g.position.set(s.x,y,s.z); g.rotation.y=-(s.headingDeg*PI)/180;
-    if(s.surface!=='water') g.add(mk(new Box(rW+16,.5,L+28),shM,0,-.08,0),mk(new Pln(rW+10,L+16),glM,0,.4,0,-PI/2));
+    const g=new Group(), wat=s.surface==='water', y=wat?.35:s.elevFt*FT_M+.35, rW=wat?54:36, L=s.lengthM;
+    g.position.set(s.x,y,s.z); g.rotation.y=-s.headingDeg*PI/180;
+    if(!wat) g.add(mk(new Box(rW+16,.5,L+28),shM,0,-.08,0),mk(new Pln(rW+10,L+16),glM,0,.4,0,-PI/2));
     g.add(new Mesh(new Box(rW,.7,L),mats[s.surface]));
-    if(s.surface!=='water'){
+    if(!wat){
       for(let k=-3;k<=3;k++) if(k) g.add(mk(new Pln(2.3,24),sM,k*4.1,.45,L*.44,-PI/2));
       for(let i=0,n=floor(L/40);i<n;i++) g.add(mk(new Pln(2.4,20),sM,0,.45,-L*.42+(i/max(1,n-1))*L*.8,-PI/2));
-      for(let p=0;p<4;p++) g.add(mk(new Sph(3.1,8,8),p<2?rM:wM,-rW*.5-11-p*5.4,2.8,L*.28));
+      for(let p=0;p<4;p++) g.add(mk(pSph,p<2?rM:wM,-rW*.5-11-p*5.4,2.8,L*.28));
       const sock=new Group(); sock.position.set(rW*.5+14,0,L*.34);
       sock.add(mk(new Cyl(.35,.45,11,6),sM,0,5.5,0),mk(new Cone(1.5,6.4,8),bas(0xff6b24),0,10.6,-3.2,PI/2));
       g.add(sock,mk(new Box(14,7,18),hM,rW*.5+24,3.5,-L*.14),mk(new Sph(3.4,8,8),aM,rW*.5+24,11.5,-L*.14)); windsocks.push(sock);
     }
-    for(let r=1;r<=6;r++){const rb=mk(new Sph(3.8,8,8),rbM.clone(),0,3.2,L*.5+r*64); g.add(rb); rabbits.push({mesh:rb,seq:r});}
+    for(let r=1;r<=6;r++){const rb=mk(rSph,rbM.clone(),0,3.2,L*.5+r*64); g.add(rb); rabbits.push({mesh:rb,seq:r});}
     parent.add(g);
     const rad=s.headingDeg*PI/180, sR=sin(rad), cR=cos(rad);
     for(let i=0;i<12;i++){const al=-L*.48+(i/11)*L*.96; for(const sd of [-1,1]){const cr=sd*rW*.6; edges.push([s.x+sR*al+cR*cr,y+2.6,s.z-cR*al+sR*cr]);}}
@@ -178,9 +176,9 @@ function buildInstancedForestAndHarbours(parent) {
   pineIm.count=capIm.count=ti; pineIm.instanceMatrix.needsUpdate=capIm.instanceMatrix.needsUpdate=true; parent.add(pineIm,capIm);
   const cabs=[];
   for(const s of FJORD_STRIPS) for(let k=0;k<12;k++){const a=(k/12)*PI*2+s.headingDeg*PI/180, d=190+(k%3)*110, cx=s.x+cos(a)*d, cz=s.z+sin(a)*d, ch=sampleTerrainHeight(cx,cz); if(ch>=2) cabs.push([cx,ch,cz,a,k%3!==0]);}
-  const cabIm=new InstancedMesh(new Box(11,7.5,14),std(0xffffff,.8),cabs.length), winIm=new InstancedMesh(new Box(11.6,2.7,8.2),bas(0xffca57),cabs.length), cR=new Color(0x9e3222), cO=new Color(0xc48228);
-  cabs.forEach(([x,y,z,rot,red],i)=>{setIm(cabIm,i,x,y+3.6,z,rot,1,1,1); cabIm.setColorAt(i,red?cR:cO); setIm(winIm,i,x,y+4,z,rot,1,1,1);});
-  cabIm.instanceMatrix.needsUpdate=winIm.instanceMatrix.needsUpdate=true; if(cabIm.instanceColor) cabIm.instanceColor.needsUpdate=true; parent.add(cabIm,winIm);
+  const cabIm=new InstancedMesh(new Box(11,9,14),std(0xffffff,.82),cabs.length), roofIm=new InstancedMesh(new Cone(9.4,4.2,4),std(0x1f2d3c,.88,{flatShading:true}),cabs.length), winIm=new InstancedMesh(new Box(11.4,2.4,8),bas(0xffca57),cabs.length), cR=new Color(0x9e3222), cO=new Color(0xc48228);
+  cabs.forEach(([x,y,z,rot,red],i)=>{setIm(cabIm,i,x,y+2.6,z,rot,1,1,1); cabIm.setColorAt(i,red?cR:cO); setIm(roofIm,i,x,y+9.1,z,rot+PI/4,1,1,1); setIm(winIm,i,x,y+4.2,z,rot,1,1,1);});
+  cabIm.instanceMatrix.needsUpdate=roofIm.instanceMatrix.needsUpdate=winIm.instanceMatrix.needsUpdate=true; if(cabIm.instanceColor) cabIm.instanceColor.needsUpdate=true; parent.add(cabIm,roofIm,winIm);
 }
 
 function buildFjordBoats(parent) {
@@ -191,46 +189,54 @@ function buildFjordBoats(parent) {
   });
 }
 
-function buildIcingCloudDeck(parent) {
-  const mat=std(0x9fb8cf,.94,{emissive:0x355373,emissiveIntensity:.28,transparent:true,opacity:.52,depthWrite:false,flatShading:true});
-  const im=new InstancedMesh(new TH.IcosahedronGeometry(1,1),mat,80), slots=[];
-  for(let i=0;i<240&&slots.length<80;i++){
-    const [cx,cz]=hashXZ(i,16500); if(FJORD_STRIPS.some((s)=>hypot(cx-s.x,cz-s.z)<1550)) continue;
-    slots.push({cx,cz,fy:((i*73)%100)/100,rx:320+(i%6)*115,ry:34+(i%4)*14,rz:260+((i*3)%5)*105,r:i*.4});
+function makeCloudTexture(storm = false) {
+  const [cv,ctx]=mkCv(128,64), a=storm?'116,144,174,.52':'186,210,232,.46', b=storm?'72,96,124,.36':'136,164,192,.28';
+  for(const [cx,cy,rx,ry] of [[64,34,42,20],[38,36,30,17],[90,37,30,16],[52,25,28,15],[76,26,26,15],[24,41,20,12],[104,42,20,12]]){
+    ctx.save(); ctx.translate(cx,cy); ctx.scale(1,ry/rx);
+    ctx.fillStyle=mkGr(ctx.createRadialGradient(0,-rx*.15,rx*.08,0,0,rx),[[0,`rgba(${a})`],[.55,`rgba(${b})`],[1,'rgba(72,96,124,0)']]);
+    ctx.beginPath(); ctx.arc(0,0,rx,0,PI*2); ctx.fill(); ctx.restore();
   }
+  return new TH.CanvasTexture(cv);
+}
+
+function buildIcingCloudDeck(parent) {
+  const geo=new TH.BufferGeometry();
+  geo.setAttribute('position',new BufferAttribute(new Float32Array([-1,-.5,0,1,-.5,0,1,.5,0,-1,.5,0,0,-.5,-1,0,-.5,1,0,.5,1,0,.5,-1]),3));
+  geo.setAttribute('uv',new BufferAttribute(new Float32Array([0,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1]),2)); geo.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+  const mat=tMat(makeCloudTexture(),.48), im=new InstancedMesh(geo,mat,80), slots=[];
+  for(let i=0;i<240&&slots.length<80;i++){const [cx,cz]=hashXZ(i,16500); if(!FJORD_STRIPS.some((s)=>hypot(cx-s.x,cz-s.z)<1650)) slots.push({cx,cz,fy:((i*73)%100)/100,rx:460+(i%6)*135,ry:165+(i%4)*48,rz:420+((i*3)%5)*125,r:i*.4});}
   im.count=slots.length; parent.add(im); return {im,mat,slots};
 }
 
 function buildAuroraCurtain() {
-  const cv=document.createElement('canvas'); cv.width=256; cv.height=64; const ctx=cv.getContext('2d');
+  const [cv,ctx]=mkCv(256,96);
   for(let x=0;x<256;x++){
-    const u=x/255, env=pow(sin(u*PI),.75)*(.68+.32*sin(u*23)*sin(u*9+.6)), y0=34+sin(u*PI*2.4-.4)*10, g=ctx.createLinearGradient(0,y0-28,0,y0+18);
-    g.addColorStop(0,'rgba(92,160,255,0)'); g.addColorStop(.38,`rgba(68,236,238,${(.45*env).toFixed(3)})`); g.addColorStop(.72,`rgba(42,255,184,${(.95*env).toFixed(3)})`); g.addColorStop(1,'rgba(30,220,160,0)');
-    ctx.fillStyle=g; ctx.fillRect(x,0,1.5,64);
+    const u=x/255, e=pow(sin(u*PI),.6)*(.55+.45*pow(sin(u*27)*cos(u*11+.5)*.5+.5,.75)), y0=64+sin(u*PI*2.3-.5)*14;
+    ctx.fillStyle=mkGr(ctx.createLinearGradient(0,y0-58,0,y0+20),[[0,'rgba(112,92,240,0)'],[.28,`rgba(98,136,248,${(.36*e).toFixed(3)})`],[.62,`rgba(34,228,218,${(.76*e).toFixed(3)})`],[.84,`rgba(36,248,164,${(.96*e).toFixed(3)})`],[1,'rgba(22,200,140,0)']]);
+    ctx.fillRect(x,0,1.6,96);
   }
-  const mat=new MeshBasicMaterial({map:new TH.CanvasTexture(cv),transparent:true,opacity:.88,side:DoubleSide,depthWrite:false,fog:false}), grp=new Group(); grp.material=mat;
-  for(const [a0,a1,r0,y0,h0] of [[-.72,.32,9200,-180,1180],[1.1,2.35,9600,180,1280]]){
+  const mat=tMat(new TH.CanvasTexture(cv),.9,{fog:false}), grp=new Group(); grp.material=mat;
+  for(const [a0,a1,r0,y0,h0] of [[-.82,.42,8800,260,1520],[-.56,.34,9600,620,1260],[1.05,2.38,9400,320,1380]]){
     const geo=new Pln(1,h0,40,2), p=geo.attributes.position;
-    for(let i=0;i<p.count;i++){const t=p.getX(i)+.5, ang=a0+(a1-a0)*t, rad=r0+sin(t*PI*2.5)*900; p.setXYZ(i,sin(ang)*rad,p.getY(i)+y0+sin(t*PI*2-.3)*170,cos(ang)*rad);}
+    for(let i=0;i<p.count;i++){const t=p.getX(i)+.5, ang=a0+(a1-a0)*t, rad=r0+sin(t*PI*2.4)*920; p.setXYZ(i,sin(ang)*rad,p.getY(i)+y0+sin(t*PI*2-.35)*210,cos(ang)*rad);}
     grp.add(new Mesh(geo,mat));
   }
-  grp.position.y=1520; return grp;
+  grp.position.y=1960; return grp;
 }
 
 function buildSnowSquallShafts(parent) {
-  const cv=document.createElement('canvas'); cv.width=cv.height=128; const ctx=cv.getContext('2d'), g=ctx.createLinearGradient(0,0,0,128);
-  g.addColorStop(0,'rgba(150,192,226,0)'); g.addColorStop(.14,'rgba(176,214,242,.58)'); g.addColorStop(.8,'rgba(204,232,250,.32)'); g.addColorStop(1,'rgba(204,232,250,0)');
-  ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
-  for(let i=0;i<48;i++){const sx=14+((i*29)%100), sy=(i*19)%48; ctx.strokeStyle=`rgba(222,242,255,${.2+(i%4)*.09})`; ctx.lineWidth=1.1+(i%3)*.45; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx-18,sy+66+(i%3)*14); ctx.stroke();}
+  const [cv,ctx]=mkCv(128,128);
+  ctx.fillStyle=mkGr(ctx.createLinearGradient(0,0,0,128),[[0,'rgba(140,176,210,0)'],[.24,'rgba(170,206,236,.34)'],[.72,'rgba(196,226,248,.22)'],[1,'rgba(196,226,248,0)']]);
+  ctx.fillRect(0,0,128,128);
+  for(let i=0;i<26;i++){const sx=18+((i*37)%92), sy=(i*23)%44; ctx.strokeStyle=`rgba(214,236,252,${.09+(i%3)*.05})`; ctx.lineWidth=1.8+(i%3)*.9; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx-26,sy+64+(i%3)*12); ctx.stroke();}
   ctx.globalCompositeOperation='destination-in';
-  const hg=ctx.createLinearGradient(0,0,128,0); hg.addColorStop(0,'rgba(0,0,0,0)'); hg.addColorStop(.24,'rgba(0,0,0,1)'); hg.addColorStop(.76,'rgba(0,0,0,1)'); hg.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.fillStyle=hg; ctx.fillRect(0,0,128,128);
-  const mat=new MeshBasicMaterial({map:new TH.CanvasTexture(cv),transparent:true,opacity:.48,side:DoubleSide,depthWrite:false}), cMat=std(0x526b87,.96,{emissive:0x1e334a,emissiveIntensity:.35,transparent:true,opacity:.84,flatShading:true});
-  const grp=new Group(), ico=new TH.IcosahedronGeometry(1,1);
-  [[3880,315,4220,480,520,.24],[2950,315,-820,520,500,-.22],[-2600,310,2100,520,500,.25],[600,340,-1800,520,520,-.2]].forEach(([x,y,z,w,h,ry])=>{
+  ctx.fillStyle=mkGr(ctx.createLinearGradient(0,0,128,0),[[0,'rgba(0,0,0,0)'],[.32,'rgba(0,0,0,1)'],[.68,'rgba(0,0,0,1)'],[1,'rgba(0,0,0,0)']]);
+  ctx.fillRect(0,0,128,128);
+  const mat=tMat(new TH.CanvasTexture(cv),.36), cMat=tMat(makeCloudTexture(true),.72), grp=new Group();
+  [[4150,310,4680,1080,540,.22],[2950,320,-820,980,500,-.22],[-2600,315,2100,980,500,.25],[600,340,-1800,960,520,-.2]].forEach(([x,y,z,w,h,ry])=>{
     const sg=new Group(); sg.position.set(x,y,z); sg.rotation.y=ry;
-    for(const [ox,oz,rz] of [[0,0,.3],[36,-24,.28],[-32,22,.32]]){const p=mk(new Pln(w,h),mat,ox,0,oz); p.rotation.z=rz; sg.add(p);}
-    for(const [cx,cy,cz,sx,sy,sz] of [[-95,h*.44,0,w*.76,46,w*.42],[95,h*.42,22,w*.62,38,w*.35],[10,h*.48,-22,w*.58,42,w*.34],[-185,h*.4,18,w*.48,34,w*.3]]){const cl=mk(ico,cMat,cx,cy,cz); cl.scale.set(sx,sy,sz); sg.add(cl);}
+    for(const [ox,oz,rz] of [[0,0,.26],[90,-55,.24]]){const p=mk(new Pln(w,h),mat,ox,-40,oz); p.rotation.z=rz; sg.add(p);}
+    for(const [cx,cy,cz,pw,ph] of [[-180,h*.36,0,w*1.15,340],[210,h*.32,45,w*.95,290],[20,h*.42,-45,w*1.05,310]]) sg.add(mk(new Pln(pw,ph),cMat,cx,cy,cz));
     grp.add(sg);
   });
   parent.add(grp); return {grp,mat};
@@ -244,9 +250,12 @@ function buildSnowField(parent) {
 }
 
 const _m=new Matrix4(), _q=new Quaternion(), _p=new Vector3(), _s=new Vector3();
+const mkCv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
+const mkGr=(g,s)=>{s.forEach(([k,v])=>g.addColorStop(k,v));return g;};
 const hashXZ=(i,s)=>[(((i*2654435761)%1e4)/1e4-.5)*s,(((i*1597334677)%1e4)/1e4-.5)*s];
 const setIm=(im,i,x,y,z,ry,sx,sy,sz)=>{_p.set(x,y,z);_q.setFromAxisAngle(UP,ry);_s.set(sx,sy,sz);im.setMatrixAt(i,_m.compose(_p,_q,_s));};
 const fbm2=(x,z)=>{let v=0,a=1,f=2.4e-4;for(let i=0;i<4;i++){v+=a*sin(x*f+cos(z*f*1.17)*1.4)*cos(z*f*.91-sin(x*f*.83));a*=.48;f*=2.08;}return v;};
 const std=(color,roughness=.85,ex={})=>new MeshStandardMaterial({color,roughness,...ex});
 const bas=(color,op=1,ex={})=>new MeshBasicMaterial(op<1?{color,transparent:true,opacity:op,...ex}:{color,...ex});
+const tMat=(map,opacity,ex={})=>new MeshBasicMaterial({map,transparent:true,opacity,side:DoubleSide,depthWrite:false,...ex});
 const mk=(geo,mat,x=0,y=0,z=0,rx=0)=>{const m=new Mesh(geo,mat);m.position.set(x,y,z);if(rx)m.rotation.x=rx;return m;};

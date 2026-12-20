@@ -1,30 +1,36 @@
-// Deterministic flight scenario presets for reproducible verification & live camera views.
-import { encodeSortieId } from './sortie-generator.js';
-import { triggerDeiceCycle } from './icing-and-layers.js';
+// Deterministic flight scenario presets stepped through live physics for reproducible verification.
+import { encodeSortieId, FJORD_STRIPS } from './sortie-generator.js';
+import { sampleAtmosphereLayer, triggerDeiceCycle } from './icing-and-layers.js';
+import { stepFlightPhysics, computeCrosswindCrab } from './flight-model.js';
+import { sampleTerrainHeight } from './fjord-world.js';
 import { spawnShedIceChunks } from './aircraft-and-ice.js';
 
 export function loadFlightScenario(game, scenario) {
   if (!scenario) return false;
-  const s=scenario.toLowerCase(), c=game.campaign, baseId=encodeSortieId(5,0,0,0,1);
-  c.day=9; c.purseKr=1420; c.flyPatched=true; c.fleet.twin.bootHealthPct=68; c.loadout={fuelKg:175,cargoKg:215,deiceFluidL:16};
+  const s=scenario.toLowerCase(), c=game.campaign, baseId=encodeSortieId(5,0,0,0,1), {sin,cos,tan,PI}=Math;
+  c.day=9; c.purseKr=1420; c.flyPatched=true; c.fleet.twin.bootHealthPct=68; c.loadout={fuelKg:70,cargoKg:460,deiceFluidL:16};
+  const step=(st,inp,n=2)=>{for(let i=0;i<n;i++) stepFlightPhysics(st,inp,game.sortie,FJORD_STRIPS,sampleTerrainHeight,.016);};
+  const clearWp=(st)=>{st.waypoints.forEach((w)=>{w.done=true;}); game.syncWaypoints(); game.toastTimer=0; game.toastText='';};
 
   if (s === 'cover') {
     c.selectedSortieId=baseId; game.launchSortie(false);
-    const d=game.sortie.destStrip, r=(d.headingDeg*Math.PI)/180, st=game.flightState, spd=77*.51444;
-    Object.assign(st,{phase:'FLIGHT',onGround:false,x:d.x-Math.sin(r)*1040-Math.cos(r)*245,z:d.z+Math.cos(r)*1040-Math.sin(r)*245,y:1260*.3048,altFt:1260,yawRad:r-.02,headingDeg:((r-.02)*180)/Math.PI,pitchRad:-.05,rollRad:.27,gLoad:1.32,throttle:.86,flaps:1,landingLights:true,vx:Math.sin(r-.02)*spd,vz:-Math.cos(r-.02)*spd,vy:-1.45,airspeedKt:77,groundSpeedKt:74,vsiFpm:-285,iceLoad:.62,peakIceLoad:.68,fuelKg:56,asymIceBias:.3,asymRollTrimDeg:4,dilemmaPinned:true,dilemmaChoice:1});
-    st.waypoints.forEach((w)=>{w.done=true;}); game.syncWaypoints(); triggerDeiceCycle(st,game.sortie.airframe);
-    Object.assign(st,{iceLoad:.54,stallSpeedKt:69,stallMarginKt:8,bootHealthPct:68});
-    game.cameraMode='chase'; game.showCoverBanner=game.coverCameraAngle=true; game.toastTimer=0; game.toastText='';
-    spawnShedIceChunks(game.aircraft,st,44,true,true); game.stepVisualsOnly(.03); game.refreshGuidance3d(); return true;
+    const d=game.sortie.destStrip, r=d.headingDeg*PI/180, st=game.flightState, yaw=r-.08, pitch=-.065, spd=76*.514444;
+    const x=d.x-sin(r)*1040-cos(r)*325, z=d.z+cos(r)*1040-sin(r)*325, y=1260*.3048, atmo=sampleAtmosphereLayer(1260,game.sortie.front,x,z,0);
+    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt:1260,yawRad:yaw,pitchRad:pitch,rollRad:.2,throttle:.84,flaps:0,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:sin(pitch)*spd,iceLoad:.58,peakIceLoad:.64,fuelKg:59,dilemmaPinned:true,dilemmaChoice:1});
+    clearWp(st); triggerDeiceCycle(st,game.sortie.airframe); step(st,{throttleDelta:0,pitch:0,roll:0,rudder:0,brakes:false});
+    game.cameraMode='chase'; game.showCoverBanner=game.coverCameraAngle=true;
+    spawnShedIceChunks(game.aircraft,st,44,true,true); game.stepVisualsOnly(.02); game.refreshGuidance3d(); return true;
   }
 
   if (s === 'cockpit') {
     c.selectedSortieId=encodeSortieId(2,0,0,0,1); game.launchSortie(false);
-    const d=game.sortie.destStrip, r=(d.headingDeg*Math.PI)/180, st=game.flightState, spd=72*.51444;
-    Object.assign(st,{phase:'FLIGHT',onGround:false,x:d.x-Math.sin(r)*520+Math.cos(r)*10,z:d.z+Math.cos(r)*520+Math.sin(r)*10,y:560*.3048,altFt:560,yawRad:r-.02,headingDeg:(((r-.02)*180)/Math.PI+360)%360,pitchRad:-.185,rollRad:-.04,controlAileron:.22,throttle:.62,flaps:2,landingLights:true,vx:Math.sin(r-.02)*spd,vz:-Math.cos(r-.02)*spd,vy:-1.75,airspeedKt:72,vsiFpm:-344,iceLoad:.58,windshieldFrost:.86,deiceCyclesLeft:3,bootActiveTimer:3.8,bootHealthPct:68,asymIceBias:.28,asymRollTrimDeg:4,stallSpeedKt:66,stallMarginKt:6,buffet:.45,fuelKg:44});
-    st.waypoints.forEach((w)=>{w.done=true;}); game.syncWaypoints();
-    game.cameraMode='cockpit'; game.showCoverBanner=false; game.toastTimer=0; game.toastText='';
-    game.stepVisualsOnly(.016); game.refreshGuidance3d(); return true;
+    const d=game.sortie.destStrip, r=d.headingDeg*PI/180, st=game.flightState, distC=680, aimDist=distC-d.lengthM*.28, gsRad=3.1*PI/180;
+    const x=d.x-sin(r)*distC, z=d.z+cos(r)*distC, y=d.elevFt*.3048+aimDist*tan(gsRad), altFt=y*3.28084;
+    const atmo=sampleAtmosphereLayer(altFt,game.sortie.front,x,z,0), xw=computeCrosswindCrab({airspeedKt:71},atmo,d.headingDeg);
+    const yaw=r+(xw.crabDir==='R'?1:-1)*xw.crabDeg*PI/180, pitch=-.055, spd=71*.514444;
+    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt,yawRad:yaw,pitchRad:pitch,rollRad:0,throttle:.6,flaps:1,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:-(spd*cos(xw.crabDeg*PI/180)-xw.headwindKt*.514444)*tan(gsRad),iceLoad:.64,peakIceLoad:.68,windshieldFrost:.86,deiceCyclesLeft:3,deiceFluidL:12,bootActiveTimer:3.8,bootHealthPct:68,fuelKg:44});
+    clearWp(st); step(st,{throttleDelta:0,pitch:0,roll:.18,rudder:0,brakes:false});
+    game.cameraMode='cockpit'; game.showCoverBanner=false; game.stepVisualsOnly(.016); game.refreshGuidance3d(); return true;
   }
 
   if (s === 'book') {

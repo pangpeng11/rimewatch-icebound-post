@@ -4,19 +4,19 @@ import { getIcingAerodynamicEffects } from './icing-and-layers.js';
 import { evaluateJobDiscipline } from './flight-model.js';
 
 export function computeLoadoutPerformance(sortie, rawL, c) {
-  const af = sortie.airframe, cond = c.fleet[af.id] || { bootHealthPct: 90 }, l = clampLoadoutForSortie(rawL, sortie);
-  const fluidKg = rnd(l.deiceFluidL*.9), grossWeightKg = af.emptyKg+l.fuelKg+l.cargoKg+fluidKg, weightMarginKg = af.maxGrossKg-grossWeightKg, wR = grossWeightKg/af.maxGrossKg;
-  const clean = getIcingAerodynamicEffects(0,af.stallKt,wR,1), iced = getIcingAerodynamicEffects(.54,af.stallKt,wR,1);
-  const routeFuelKg = rnd(((sortie.distNm/af.cruiseKt)*60+4.5)*af.fuelBurnKgMin*(.9+.16*wR));
-  const bonusCargoKg = max(0,l.cargoKg-sortie.job.cargoReqKg), bonusFreightPay = rnd(bonusCargoKg*.85), consumableCostKr = rnd(l.fuelKg*.45+l.deiceFluidL*3.5);
-  const bootHealthPct = rnd(cond.bootHealthPct), bootWorn = bootHealthPct<80, maxUsableCycles = bootWorn?max(1,af.maxCycles-1):af.maxCycles;
+  const af=sortie.airframe, cond=c.fleet[af.id]||{bootHealthPct:90}, l=clampLoadoutForSortie(rawL,sortie);
+  const fluidKg=rnd(l.deiceFluidL*.9), grossWeightKg=af.emptyKg+l.fuelKg+l.cargoKg+fluidKg, weightMarginKg=af.maxGrossKg-grossWeightKg, wR=grossWeightKg/af.maxGrossKg;
+  const clean=getIcingAerodynamicEffects(0,af.stallKt,wR,1), iced=getIcingAerodynamicEffects(.54,af.stallKt,wR,1);
+  const routeFuelKg=rnd(((sortie.distNm/af.cruiseKt)*60+4.5)*af.fuelBurnKgMin*(.9+.16*wR));
+  const bonusCargoKg=max(0,l.cargoKg-sortie.job.cargoReqKg), bonusFreightPay=rnd(bonusCargoKg*.85), consumableCostKr=rnd(l.fuelKg*.45+l.deiceFluidL*3.5);
+  const bootHealthPct=rnd(cond.bootHealthPct), bootWorn=bootHealthPct<80, maxUsableCycles=bootWorn?max(1,af.maxCycles-1):af.maxCycles;
   return {
-    loadout: l, fluidKg, grossWeightKg, maxGrossKg: af.maxGrossKg, weightMarginKg, overweight: weightMarginKg<0, weightPct: rnd(wR*100),
-    cleanStallKt: rnd(clean.levelStallKt), icedStallKt: rnd(iced.levelStallKt), climbCleanFpm: rnd(af.climbFpm*(1.08-.22*wR)), climbIcedFpm: rnd(af.climbFpm*.56*(1.08-.22*wR)-70),
-    routeFuelKg, fuelReserveKg: l.fuelKg-routeFuelKg, rangeNm: rnd((l.fuelKg/af.fuelBurnKgMin)*(af.cruiseKt/60)),
-    deiceCycles: min(maxUsableCycles, Math.floor(l.deiceFluidL/(af.deiceType==='alcohol'?4.5:2))), maxCycles: af.maxCycles, maxUsableCycles,
-    bootHealthPct, bootWorn, bootAsymDeg: bootWorn?max(2,rnd((86-bootHealthPct)*.22)):0, bootRepairCostKr: rnd(max(0,100-bootHealthPct)*4.5),
-    bonusCargoKg, bonusFreightPay, consumableCostKr, projectedNetKr: sortie.payEstimate+bonusFreightPay-consumableCostKr,
+    loadout:l,fluidKg,grossWeightKg,maxGrossKg:af.maxGrossKg,weightMarginKg,overweight:weightMarginKg<0,weightPct:rnd(wR*100),
+    cleanStallKt:rnd(clean.levelStallKt),icedStallKt:rnd(iced.levelStallKt),climbCleanFpm:rnd(af.climbFpm*(1.08-.22*wR)),climbIcedFpm:rnd(af.climbFpm*.56*(1.08-.22*wR)-70),
+    routeFuelKg,fuelReserveKg:l.fuelKg-routeFuelKg,rangeNm:rnd((l.fuelKg/af.fuelBurnKgMin)*(af.cruiseKt/60)),
+    deiceCycles:min(maxUsableCycles,Math.floor(l.deiceFluidL/(af.deiceType==='alcohol'?4.5:2))),maxCycles:af.maxCycles,maxUsableCycles,
+    bootHealthPct,bootWorn,bootAsymDeg:bootWorn?max(2,rnd((86-bootHealthPct)*.22)):0,bootRepairCostKr:rnd(max(0,100-bootHealthPct)*4.5),
+    bonusCargoKg,bonusFreightPay,consumableCostKr,projectedNetKr:sortie.payEstimate+bonusFreightPay-consumableCostKr,
   };
 }
 
@@ -30,22 +30,22 @@ export function applyBootRepair(c, afId) {
 }
 
 export function settleSortieDebrief(c, sortie, st, perf) {
-  const cond = c.fleet[sortie.airframe.id], discipline = evaluateJobDiscipline(st,sortie), layersCount = Object.values(st.layersCrossed||{}).filter(Boolean).length;
-  let medal = 0, medalLabel = 'NO MEDAL', grossPay = 0, repairPenalty = 0;
-  if (st.phase === 'LANDED') {
-    grossPay = sortie.payEstimate + perf.bonusFreightPay;
-    const inT = st.elapsedSec<=(sortie.targetSec||sortie.job.targetSec), clean = st.minStallMarginAirborneKt>=6 && st.touchdownFpm<=320;
-    if (discipline.passed && inT && clean) { medal=3; medalLabel='GOLD MEDAL'; grossPay=rnd(grossPay*1.25); }
-    else if (discipline.passed || inT) { medal=2; medalLabel='SILVER MEDAL'; grossPay=rnd(grossPay*1.1); }
-    else { medal=1; medalLabel='BRONZE MEDAL'; }
-  } else if (st.phase === 'DIVERTED') { grossPay=rnd(sortie.payEstimate*.35); medalLabel='SAFE DIVERSION'; }
-  else { repairPenalty=260; medalLabel='AIRFRAME DAMAGED'; }
-  const iceReportBonus = layersCount>=2?55:20, netPay = grossPay+iceReportBonus-perf.consumableCostKr-repairPenalty;
-  c.day++; c.purseKr = max(150,c.purseKr+netPay); c.flightHours = rnd((c.flightHours+st.elapsedSec/3600)*10)/10; c.iceReportsLogged += layersCount>=2?1:0;
-  if (cond) { cond.bootHealthPct = rnd(max(25,st.bootHealthPct)); cond.airframeWearPct = rnd(max(35,cond.airframeWearPct-(st.phase==='CRASHED'?18:2))); cond.sortiesFlown++; }
-  if (medal > (c.completedMedals[sortie.id]||0)) c.completedMedals[sortie.id] = medal;
+  const cond=c.fleet[sortie.airframe.id], discipline=evaluateJobDiscipline(st,sortie), layersCount=Object.values(st.layersCrossed||{}).filter(Boolean).length;
+  let medal=0, medalLabel='NO MEDAL', grossPay=0, repairPenalty=0;
+  if(st.phase==='LANDED'){
+    grossPay=sortie.payEstimate+perf.bonusFreightPay;
+    const inT=st.elapsedSec<=(sortie.targetSec||sortie.job.targetSec), clean=st.minStallMarginAirborneKt>=6&&st.touchdownFpm<=320;
+    if(discipline.passed&&inT&&clean){medal=3;medalLabel='GOLD MEDAL';grossPay=rnd(grossPay*1.25);}
+    else if(discipline.passed||inT){medal=2;medalLabel='SILVER MEDAL';grossPay=rnd(grossPay*1.1);}
+    else{medal=1;medalLabel='BRONZE MEDAL';}
+  } else if(st.phase==='DIVERTED'){grossPay=rnd(sortie.payEstimate*.35);medalLabel='SAFE DIVERSION';}
+  else{repairPenalty=260;medalLabel='AIRFRAME DAMAGED';}
+  const iceReportBonus=layersCount>=2?55:20, netPay=grossPay+iceReportBonus-perf.consumableCostKr-repairPenalty;
+  c.day++; c.purseKr=max(150,c.purseKr+netPay); c.flightHours=rnd((c.flightHours+st.elapsedSec/3600)*10)/10; c.iceReportsLogged+=layersCount>=2?1:0;
+  if(cond){cond.bootHealthPct=rnd(max(25,st.bootHealthPct));cond.airframeWearPct=rnd(max(35,cond.airframeWearPct-(st.phase==='CRASHED'?18:2)));cond.sortiesFlown++;}
+  if(medal>(c.completedMedals[sortie.id]||0)) c.completedMedals[sortie.id]=medal;
   saveCampaign(c);
-  return { phase: st.phase, outcomeReason: st.outcomeReason, medal, medalLabel, discipline, grossPay, iceReportBonus, consumableCostKr: perf.consumableCostKr, repairPenalty, netPay, purseAfter: c.purseKr, peakIcePct: rnd(st.peakIceLoad*100), bootsUsed: st.bootsUsedCount, bootHealthAfter: rnd(st.bootHealthPct), touchdownFpm: st.touchdownFpm, maxGLoad: st.maxGLoad, fuelLeftKg: rnd(st.fuelKg), elapsedSec: rnd(st.elapsedSec), layersCount };
+  return {phase:st.phase,outcomeReason:st.outcomeReason,medal,medalLabel,discipline,grossPay,iceReportBonus,consumableCostKr:perf.consumableCostKr,repairPenalty,netPay,purseAfter:c.purseKr,peakIcePct:rnd(st.peakIceLoad*100),bootsUsed:st.bootsUsedCount,bootHealthAfter:rnd(st.bootHealthPct),touchdownFpm:st.touchdownFpm,maxGLoad:st.maxGLoad,fuelLeftKg:rnd(st.fuelKg),elapsedSec:rnd(st.elapsedSec),layersCount};
 }
 
 export function clampLoadoutForSortie(l, sortie) {
@@ -61,7 +61,7 @@ export function getCampaignMedalTotals(c, stripIdx = null) {
 
 export function createDefaultCampaign() {
   const fleet = Object.fromEntries(AIRFRAMES.map((af)=>[af.id,{bootHealthPct:af.id==='twin'?68:af.id==='skiplane'?84:92,airframeWearPct:96,sortiesFlown:af.id==='twin'?9:2}]));
-  return { day: 9, purseKr: 1420, flightHours: 14.6, iceReportsLogged: 9, flyPatched: true, selectedSortieId: encodeSortieId(5,0,0,0,1), completedMedals: {}, fleet, loadout: { fuelKg: 175, cargoKg: 215, deiceFluidL: 16 } };
+  return { day: 9, purseKr: 1420, flightHours: 14.6, iceReportsLogged: 9, flyPatched: true, selectedSortieId: encodeSortieId(5,0,0,0,1), completedMedals: {}, fleet, loadout: { fuelKg: 70, cargoKg: 460, deiceFluidL: 16 } };
 }
 
 export function loadCampaign() {

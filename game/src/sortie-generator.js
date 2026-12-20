@@ -9,25 +9,25 @@ export function encodeSortieId(s, j, a, f, st) {
 }
 
 export function decodeSortie(sortieId) {
-  const id = Math.max(1, Math.min(SORTIE_CATALOG_STATS.totalSorties, Math.round(sortieId))), idx = id - 1;
-  const startStateIdx = idx%2, frontIdx = Math.floor(idx/2)%4, airframeIdx = Math.floor(idx/8)%5, jobIdx = Math.floor(idx/40)%12, stripIdx = Math.floor(idx/480)%12;
-  const destStrip = FJORD_STRIPS[stripIdx], job = JOB_KINDS[jobIdx], airframe = AIRFRAMES[airframeIdx], front = WEATHER_FRONTS[frontIdx], startState = START_STATES[startStateIdx];
-  let oIdx = (stripIdx+5+(jobIdx%3))%12; if (oIdx===stripIdx) oIdx = (stripIdx+1)%12;
-  for (let off=0; off<12; off++) { const c=(oIdx+off)%12; if (c!==stripIdx && airframe.surfaces.includes(FJORD_STRIPS[c].surface)) { oIdx=c; break; } }
-  const originStrip = FJORD_STRIPS[oIdx], distM = Math.hypot(destStrip.x-originStrip.x, destStrip.z-originStrip.z), distNm = distM/1852;
-  const bearingDeg = ((Math.atan2(destStrip.x-originStrip.x, -(destStrip.z-originStrip.z))*180)/Math.PI + 360) % 360;
-  const notes = [
+  const id=max(1,min(SORTIE_CATALOG_STATS.totalSorties,rnd(sortieId))), idx=id-1;
+  const startStateIdx=idx%2, frontIdx=flr(idx/2)%4, airframeIdx=flr(idx/8)%5, jobIdx=flr(idx/40)%12, stripIdx=flr(idx/480)%12;
+  const destStrip=FJORD_STRIPS[stripIdx], job=JOB_KINDS[jobIdx], airframe=AIRFRAMES[airframeIdx], front=WEATHER_FRONTS[frontIdx], startState=START_STATES[startStateIdx];
+  let oIdx=(stripIdx+5+(jobIdx%3))%12; if(oIdx===stripIdx) oIdx=(stripIdx+1)%12;
+  for(let off=0;off<12;off++){const c=(oIdx+off)%12; if(c!==stripIdx&&airframe.surfaces.includes(FJORD_STRIPS[c].surface)){oIdx=c; break;}}
+  const originStrip=FJORD_STRIPS[oIdx], distM=hypot(destStrip.x-originStrip.x,destStrip.z-originStrip.z), distNm=distM/1852;
+  const bearingDeg=((atan2(destStrip.x-originStrip.x,-(destStrip.z-originStrip.z))*180)/PI+360)%360;
+  const notes=[
     `${destStrip.name} needs ${job.name.toLowerCase()} before dusk. Icing deck ${front.icingBaseFt}–${front.icingTopFt} ft.`,
     `Dispatch #${id}: ${originStrip.code}→${destStrip.code} (${distNm.toFixed(1)} NM). ${front.summary}`,
     `Fjord radio reports rime on ${destStrip.name} ridge. ${job.discipline}.`,
   ];
   return {
-    id, stripIdx, jobIdx, airframeIdx, frontIdx, startStateIdx, originStrip, destStrip, job, airframe, front, startState,
-    distM, distNm, bearingDeg, waypoints: buildSortieWaypoints(id, originStrip, destStrip, job, front), briefing: notes[id%3],
-    surfaceMismatch: !airframe.surfaces.includes(destStrip.surface),
-    targetSec: Math.max(job.targetSec, Math.round((distNm/airframe.cruiseKt)*3600*1.38+55)),
-    schoolParSec: Math.max(190, Math.round((distNm/airframe.cruiseKt)*3600*1.32+48)),
-    payEstimate: Math.round(job.payBase*(1+distNm*.04)*(startStateIdx?1.12:1)),
+    id,stripIdx,jobIdx,airframeIdx,frontIdx,startStateIdx,originStrip,destStrip,job,airframe,front,startState,
+    distM,distNm,bearingDeg,waypoints:buildSortieWaypoints(id,originStrip,destStrip,job,front),briefing:notes[id%3],
+    surfaceMismatch:!airframe.surfaces.includes(destStrip.surface),
+    targetSec:max(job.targetSec,rnd((distNm/airframe.cruiseKt)*3600*1.38+55)),
+    schoolParSec:max(190,rnd((distNm/airframe.cruiseKt)*3600*1.32+48)),
+    payEstimate:rnd(job.payBase*(1+distNm*.04)*(startStateIdx?1.12:1)),
   };
 }
 
@@ -81,10 +81,11 @@ function seededHash(n) {
 }
 
 function buildSortieWaypoints(seed, o, d, job, front) {
-  const mx=(o.x+d.x)*.5, mz=(o.z+d.z)*.5, dx=d.x-o.x, dz=d.z-o.z, len=Math.max(1,Math.hypot(dx,dz)), px=-dz/len, pz=dx/len;
-  if (job.id==='survey_photo') return [.28,.52,.76].map((t,i)=>({id:`wp_${i}`,kind:'survey',label:`SURVEY ${i+1}/3`,x:o.x+dx*t+px*(i-1)*420,z:o.z+dz*t+pz*(i-1)*420,altFt:job.limitVal,radiusM:280,done:false}));
-  if (job.id==='mail_drop') return [.35,.58,.78].map((t,i)=>({id:`drop_${i}`,kind:'drop',label:`MAIL ${i+1}/3`,x:o.x+dx*t+px*(seededHash(seed+i*7)-.5)*900,z:o.z+dz*t+pz*(seededHash(seed+i*13)-.5)*900,altFt:420,radiusM:220,done:false}));
-  if (job.id==='search_pattern') return [{id:'s0',kind:'search',label:'GRID A',x:mx+px*950,z:mz+pz*950,altFt:950,radiusM:340,done:false},{id:'s1',kind:'search',label:'GRID B',x:mx-px*850,z:mz-pz*850,altFt:950,radiusM:340,done:false},{id:'s2',kind:'flare',label:'FLARE',x:mx+dx*.15+px*420,z:mz+dz*.15+pz*420,altFt:650,radiusM:320,done:false}];
-  const rR=(d.headingDeg*Math.PI)/180;
-  return [{id:'mid',kind:'gate',label:'FJORD GATE',x:mx+px*280,z:mz+pz*280,altFt:Math.round((front.icingBaseFt+front.icingTopFt)*.5),radiusM:320,done:false},{id:'app',kind:'approach',label:`${d.code} FINAL`,x:d.x-Math.sin(rR)*1150,z:d.z+Math.cos(rR)*1150,altFt:d.elevFt+460,radiusM:340,done:false}];
+  const mx=(o.x+d.x)*.5, mz=(o.z+d.z)*.5, dx=d.x-o.x, dz=d.z-o.z, len=max(1,hypot(dx,dz)), px=-dz/len, pz=dx/len;
+  if(job.id==='survey_photo') return [.28,.52,.76].map((t,i)=>({id:`wp_${i}`,kind:'survey',label:`SURVEY ${i+1}/3`,x:o.x+dx*t+px*(i-1)*420,z:o.z+dz*t+pz*(i-1)*420,altFt:job.limitVal,radiusM:280,done:false}));
+  if(job.id==='mail_drop') return [.35,.58,.78].map((t,i)=>({id:`drop_${i}`,kind:'drop',label:`MAIL ${i+1}/3`,x:o.x+dx*t+px*(seededHash(seed+i*7)-.5)*900,z:o.z+dz*t+pz*(seededHash(seed+i*13)-.5)*900,altFt:420,radiusM:220,done:false}));
+  if(job.id==='search_pattern') return [{id:'s0',kind:'search',label:'GRID A',x:mx+px*950,z:mz+pz*950,altFt:950,radiusM:340,done:false},{id:'s1',kind:'search',label:'GRID B',x:mx-px*850,z:mz-pz*850,altFt:950,radiusM:340,done:false},{id:'s2',kind:'flare',label:'FLARE',x:mx+dx*.15+px*420,z:mz+dz*.15+pz*420,altFt:650,radiusM:320,done:false}];
+  const rR=d.headingDeg*PI/180;
+  return [{id:'mid',kind:'gate',label:'FJORD GATE',x:mx+px*280,z:mz+pz*280,altFt:rnd((front.icingBaseFt+front.icingTopFt)*.5),radiusM:320,done:false},{id:'app',kind:'approach',label:`${d.code} FINAL`,x:d.x-sin(rR)*1150,z:d.z+cos(rR)*1150,altFt:d.elevFt+460,radiusM:340,done:false}];
 }
+const {max,min,round:rnd,floor:flr,hypot,atan2,sin,cos,PI}=Math;

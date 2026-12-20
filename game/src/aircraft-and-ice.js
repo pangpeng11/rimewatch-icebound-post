@@ -15,7 +15,7 @@ export function buildAirframeMesh(af) {
 
   add(extBody,[
     [bx(1.52,1.38,fl*.44),trimM,0,.25,-.35],[bx(1.56,.58,fl*.47),mainM,0,-.18,-.35],[bx(1.58,.15,fl*.48),darkM,0,.12,-.35],
-    [cy(.45,.76,2.3,10),mainM,0,.14,-fl*.22-1.35,PI/2],[bx(.92,.13,1.75),darkM,0,.65,-fl*.22-1.12],[bx(1.4,.64,.96),glassM,0,.78,-fl*.22-.12,.48],
+    [cy(.74,.38,2.15,12),mainM,0,.14,-fl*.22-1.35,PI/2],[bx(.92,.13,1.75),darkM,0,.65,-fl*.22-1.12],[bx(1.4,.64,.96),glassM,0,.78,-fl*.22-.12,.48],
     [cy(.24,.68,fl*.48,10),trimM,0,.3,fl*.24+.55,-PI/2],[bx(.16,2.1,1.5),mainM,0,1.38,vz],[bx(.18,.42,1.54),trimM,0,1.85,vz],
     [bx(4.3,.14,.92),mainM,0,ty,vz-.1],[bx(spn,.2,ch),mainM,0,wy,-.55],[bx(spn*.84,.215,ch*.34),trimM,0,wy+.005,-.4],
   ]);
@@ -27,9 +27,8 @@ export function buildAirframeMesh(af) {
   const rudder=mk(bx(.14,1.85,.62),trimM,0,1.32,vz+.82), elevator=mk(bx(4.1,.11,.42),trimM,0,ty,vz+.52);
   const leftFlap=mk(bx(spn*.22,.1,.46),trimM,-spn*.18,wy-.04,-.39+ch*.5), rightFlap=mk(bx(spn*.22,.1,.46),trimM,spn*.18,wy-.04,-.39+ch*.5);
   const leftAileron=mk(bx(spn*.18,.1,.4),mainM,-spn*.39,wy-.02,-.41+ch*.5), rightAileron=mk(bx(spn*.18,.1,.4),mainM,spn*.39,wy-.02,-.41+ch*.5);
-  const portBoot=mk(cy(.115,.115,spn*.44),bootM,-spn*.255,wy,lz-.01,0,0,PI/2), stbdBoot=mk(cy(.115,.115,spn*.44),bootM,spn*.255,wy,lz-.01,0,0,PI/2);
-  const tailBoot=mk(cy(.075,.075,3.9,6),bootM,0,ty,vz-.58,0,0,PI/2), bootPatch=mk(cy(.155,.155,1.85),patchM,spn*.28,wy+.02,lz-.025,0,0,PI/2);
-  const bootMeshes=[portBoot,stbdBoot,tailBoot];
+  const [portBoot,stbdBoot]=[-1,1].map((s)=>mk(cy(.115,.115,spn*.44),bootM,s*spn*.255,wy,lz-.01,0,0,PI/2));
+  const tailBoot=mk(cy(.075,.075,3.9,6),bootM,0,ty,vz-.58,0,0,PI/2), bootPatch=mk(cy(.155,.155,1.85),patchM,spn*.28,wy+.02,lz-.025,0,0,PI/2), bootMeshes=[portBoot,stbdBoot,tailBoot];
   extBody.add(rudder,elevator,leftFlap,rightFlap,leftAileron,rightAileron,...bootMeshes,bootPatch);
 
   const rimeGroup=new Group(), rimePieces=[];
@@ -46,7 +45,8 @@ export function buildAirframeMesh(af) {
 
   const props=[];
   const addProp=(px,py,pz,r)=>{const pg=grp(extBody,px,py,pz,0,[[cn(.22,.52),mainM,0,0,0,-PI/2],[new TH.CircleGeometry(r,18),bas(0xd9e8f5,.24,{side:DoubleSide})]]); for(let b=0;b<3;b++) pg.add(mk(bx(.13,r*1.96,.035),darkM,0,0,0,0,0,b*PI/3)); props.push(pg);};
-  if(isTwin) for(const s of [-1,1]){add(extBody,[[cy(.36,.44,2.35,10),mainM,s*2.58,wy-.26,-1.35,PI/2],[cy(.38,.38,.4,10),darkM,s*2.58,wy-.26,-2.35,PI/2]]); addProp(s*2.58,wy-.26,-2.65,1.18);}
+  if(isTwin||isAmphib){const rad=mk(sp(.38,12),darkM,0,.14,-fl*.22-2.42); rad.scale.set(1,.96,1.65); extBody.add(rad,mk(cy(.40,.39,.14,12),trimM,0,.14,-fl*.22-2.38,PI/2));}
+  if(isTwin) for(const s of [-1,1]){add(extBody,[[cy(.44,.36,2.35,10),mainM,s*2.58,wy-.26,-1.35,PI/2],[cy(.37,.35,.38,10),darkM,s*2.58,wy-.26,-2.35,PI/2]]); addProp(s*2.58,wy-.26,-2.65,1.18);}
   else if(isAmphib){add(extBody,[[bx(.45,1.15,1.5),darkM,0,wy+.65,-.75],[cy(.38,.42,2.1),mainM,0,wy+1.18,-.95,PI/2]]); addProp(0,wy+1.18,-2.1,1.2);}
   else addProp(0,.14,-fl*.22-2.52,1.18);
 
@@ -69,36 +69,36 @@ export function buildAirframeMesh(af) {
   return {root,extBody,cockpitExt,chunkMesh,chunks,props,bootMeshes,portBoot,stbdBoot,bootPatch,rimeGroup,rimePieces,gearGroup,leftFlap,rightFlap,leftAileron,rightAileron,elevator,rudder,strobe,landingBeam,span:spn,wingY:wy,leadZ:lz,isAmphib};
 }
 
-export function updateAircraftVisuals(craft, st, dt, t) {
+export function updateAircraftVisuals(cr, st, dt, t) {
   const bX=st.buffet>.05?sin(t*41)*st.buffet*.036:0, bR=st.buffet>.05?cos(t*33)*st.buffet*.032:0;
-  craft.root.position.set(st.x,st.y,st.z); craft.root.rotation.order='YXZ'; craft.root.rotation.set(st.pitchRad+bX,-st.yawRad,-st.rollRad+bR);
-  for(const p of craft.props) p.rotation.z+=(st.throttle>.01?18+st.throttle*46:0)*dt;
-  craft.leftFlap.rotation.x=craft.rightFlap.rotation.x=st.flaps===2?.58:st.flaps===1?.28:0;
-  craft.leftAileron.rotation.x=st.controlAileron*.36; craft.rightAileron.rotation.x=-st.controlAileron*.36;
-  craft.elevator.rotation.x=-st.controlElevator*.34; craft.rudder.rotation.y=st.controlRudder*.38;
-  if(craft.isAmphib) craft.gearGroup.visible=st.gearDown;
+  cr.root.position.set(st.x,st.y,st.z); cr.root.rotation.order='YXZ'; cr.root.rotation.set(st.pitchRad+bX,-st.yawRad,-st.rollRad+bR);
+  for(const p of cr.props) p.rotation.z+=(st.throttle>.01?18+st.throttle*46:0)*dt;
+  cr.leftFlap.rotation.x=cr.rightFlap.rotation.x=st.flaps===2?.58:st.flaps===1?.28:0;
+  cr.leftAileron.rotation.x=st.controlAileron*.36; cr.rightAileron.rotation.x=-st.controlAileron*.36;
+  cr.elevator.rotation.x=-st.controlElevator*.34; cr.rudder.rotation.y=st.controlRudder*.38;
+  if(cr.isAmphib) cr.gearGroup.visible=st.gearDown;
 
-  const worn=(st.bootHealthPct??100)<80; craft.bootPatch.visible=worn;
+  const worn=(st.bootHealthPct??100)<80; cr.bootPatch.visible=worn;
   const pP=st.bootActiveTimer>0?1+.52*abs(sin(t*8.5+.9)):1, sP=st.bootActiveTimer>0?1+(worn?.18:.48)*abs(sin(t*8.5)):1;
-  craft.portBoot.scale.set(pP,1,pP); craft.stbdBoot.scale.set(sP,1,sP); craft.bootMeshes[2].scale.set(pP*.95,1,pP*.95);
+  cr.portBoot.scale.set(pP,1,pP); cr.stbdBoot.scale.set(sP,1,sP); cr.bootMeshes[2].scale.set(pP*.95,1,pP*.95);
 
-  const ice=max(0,min(1,st.iceLoad)); craft.rimeGroup.visible=ice>.03;
-  if(craft.rimeGroup.visible) for(const p of craft.rimePieces){
+  const ice=max(0,min(1,st.iceLoad)); cr.rimeGroup.visible=ice>.03;
+  if(cr.rimeGroup.visible) for(const p of cr.rimePieces){
     const asym=p.side===1&&worn?1.28:p.side===-1&&st.bootActiveTimer>0?.72:1, th=(.14+ice*1.15)*asym;
     p.mesh.scale.set(p.baseScale.x*(.68+ice*.44),p.baseScale.y*th,p.baseScale.z*th); p.mesh.position.z=p.baseZ-ice*.05*asym;
   }
-  if(st.shedBurstPending>0){spawnShedIceChunks(craft,st,min(44,st.shedBurstPending)); st.shedBurstPending=0;}
+  if(st.shedBurstPending>0){spawnShedIceChunks(cr,st,min(44,st.shedBurstPending)); st.shedBurstPending=0;}
 
   let dirty=false;
-  for(let i=0;i<craft.chunks.length;i++){
-    const c=craft.chunks[i]; if(!c.alive) continue; dirty=true; c.age+=dt;
-    if(c.age>=c.life){c.alive=false; craft.chunkMesh.setMatrixAt(i,_m.makeScale(0,0,0)); continue;}
+  for(let i=0;i<cr.chunks.length;i++){
+    const c=cr.chunks[i]; if(!c.alive) continue; dirty=true; c.age+=dt;
+    if(c.age>=c.life){c.alive=false; cr.chunkMesh.setMatrixAt(i,_m.makeScale(0,0,0)); continue;}
     c.vy-=6.5*dt; c.x+=c.vx*dt; c.y+=c.vy*dt; c.z+=c.vz*dt; c.rx+=6.2*dt; c.ry+=4.8*dt;
     _p.set(c.x,c.y,c.z); _q.setFromEuler(_e.set(c.rx,c.ry,c.rz)); _s.setScalar(c.scale*(1-pow(c.age/c.life,2)));
-    craft.chunkMesh.setMatrixAt(i,_m.compose(_p,_q,_s));
+    cr.chunkMesh.setMatrixAt(i,_m.compose(_p,_q,_s));
   }
-  if(dirty) craft.chunkMesh.instanceMatrix.needsUpdate=true;
-  craft.strobe.visible=floor(t*3.5)%4===0; craft.landingBeam.visible=Boolean(st.landingLights);
+  if(dirty) cr.chunkMesh.instanceMatrix.needsUpdate=true;
+  cr.strobe.visible=floor(t*3.5)%4===0; cr.landingBeam.visible=Boolean(st.landingLights);
 }
 
 export function spawnShedIceChunks(craft, st, count = 36, portBias = true, spreadAft = false) {
@@ -117,23 +117,27 @@ export function setAircraftCockpitMode(craft, isCockpit) { if(craft){craft.extBo
 export function buildHangarDiorama() {
   const g=new Group(), flM=std(0x28323e,.8,.2), tmM=std(0x5c3f2b,.84), stM=std(0x24303e,.5,.48), crateM=std(0xb37f48,.82), strapM=std(0x1c222a,.65);
   const drumM=std(0x1a78a3,.38,.36), bandM=std(0xe0f5ff,.45), rimM=std(0x17222c,.5,.6), redM=std(0xde4726,.42,.22), yelM=std(0xeda92e,.46), ductM=std(0xa4b6c7,.38,.55);
-  const lmM=bas(0xffe19c), spM=bas(0xf2b63d), coneM=bas(0xffcf78,.085,{side:DoubleSide,depthWrite:false}), snowM=bas(0xdcf0ff,.75), ridgeM=bas(0x091424);
-
+  const lmM=bas(0xffe19c), spM=bas(0xf2b63d), coneM=bas(0xffcf78,.085,{side:DoubleSide,depthWrite:false}), ridgeM=bas(0x091424);
+  const scv=document.createElement('canvas'); scv.width=16; scv.height=64; const sctx=scv.getContext('2d'), sg=sctx.createRadialGradient(8,32,1,8,32,30);
+  [[0,.95],[.5,.42],[1,0]].forEach(([k,a])=>sg.addColorStop(k,`rgba(220,242,255,${a})`));
+  sctx.scale(.32,1); sctx.fillStyle=sg; sctx.arc(25,32,30,0,PI*2); sctx.fill();
+  const sTex=new TH.CanvasTexture(scv), snowMats=[.18,.3,.46].map((op)=>bas(0xdcf0ff,op,{map:sTex,depthWrite:false,side:DoubleSide})), s2M=std(0xf7c831,.36), s2T=std(0xf7f9fc,.38), s2G=std(0x13283d,.15,.65), s2D=std(0x1a212a,.55);
   add(g,[
     [bx(40,.7,38),flM,0,-1.78,0],[pl(.38,28),spM,-10.2,-1.41,0,-PI/2],[pl(.38,28),spM,11.6,-1.41,0,-PI/2],[bx(.7,11.8,30),tmM,-15.2,4.1,0],
     [bx(.7,11.8,30),tmM,16.4,4.1,0],[bx(32.4,.6,30),stM,.6,9.8,0],[bx(32,2.2,.9),stM,.6,8.6,14.2],[bx(2.6,10.5,.9),tmM,-13.6,3.8,14.2],
     [bx(2.6,10.5,.9),tmM,14.8,3.8,14.2],[pl(58,26),bas(0x0c2142),0,6.2,24,0,PI],[pl(28,3.8),bas(0x3af0b8,.16),3,5.8,22.8,0,PI,.08],[bx(54,3.4,.4),ridgeM,0,.3,22],[bx(18,5.2,.4),ridgeM,-9.5,2.2,21.8,0,0,.16],
     [bx(17,4.8,.4),ridgeM,10.2,2,21.8,0,0,-.18],[sp(.48),bas(0xffba42),2.8,3.3,20.5],[bx(3.1,.16,2),tmM,6.4,-1.34,-4.4],[bx(2.7,.15,1.5),tmM,2.6,-1.34,-6.6],
   ]);
-  for(let i=0;i<64;i++) g.add(mk(pl(.045+(i%3)*.018,1.15+(i%4)*.32),snowM,-12.5+((i*37)%270)/10,.3+((i*53)%74)/10,16+(i%5)*.8,0,PI,.44+(i%3)*.04));
+  for(let i=0;i<56;i++) g.add(mk(pl(.16+(i%3)*.07,.75+(i%5)*.24),snowMats[i%3],-12.8+((i*37)%268)/10,.4+((i*53)%76)/10,16.2+(i%5)*.9,0,PI,.38+(i%4)*.06));
   for(let z=-8;z<=8;z+=8){g.add(mk(bx(31.6,.45,.45),stM,.6,9.1,z)); for(const x of [-4.2,2.4,9.6]){g.add(mk(cy(.58,.95,.4,10),stM,x,8.4,z),mk(sp(.32),lmM,x,8.15,z)); if(z>=0) g.add(mk(cn(4.4,9.6,14,true),coneM,x,3.3,z));}}
-  const s2M=std(0xf7c831,.36), s2T=std(0xf7f9fc,.38), s2G=std(0x13283d,.15,.65), s2D=std(0x1a212a,.55);
-  grp(g,11.1,.02,8.6,-.44,[[bx(1.25,1.08,5.2),s2T,0,.22,0],[bx(1.28,.44,5.3),s2M,0,-.12,0],[cy(.62,.36,1.6,8),s2M,0,.15,-3.3,PI/2],[bx(1.18,.56,.88),s2G,0,.68,-1.5,.42],[bx(10.2,.18,1.52),s2M,0,.92,-.4],[bx(9.2,.19,.45),s2T,0,.93,-.3],[cy(.04,.04,2.4,6),s2D,-1.85,.35,-.35,0,0,-.92],[cy(.04,.04,2.4,6),s2D,1.85,.35,-.35,0,0,.92],[bx(.16,1.85,1.25),redM,0,1.28,3.25],[bx(.18,.42,1.28),s2T,0,1.72,3.25],[bx(3.4,.12,.76),s2M,0,.62,3.15],[bx(.12,1.8,.04),s2D,0,.15,-4.15,0,0,.5],[bx(.12,1.8,.04),s2D,0,.15,-4.15,0,0,-.5],[bx(.48,.12,2.9),redM,-1.05,-1.28,-.35],[bx(.48,.12,2.9),redM,1.05,-1.28,-.35],[cy(.05,.05,1.25,6),s2D,-.85,-.7,-.35,0,0,.35],[cy(.05,.05,1.25,6),s2D,.85,-.7,-.35,0,0,-.35]]);
+  const p2=[[bx(1.25,1.08,5.2),s2T,0,.22,0],[bx(1.28,.44,5.3),s2M,0,-.12,0],[cy(.62,.36,1.6,8),s2M,0,.15,-3.3,PI/2],[bx(1.18,.56,.88),s2G,0,.68,-1.5,.42],[bx(10.2,.18,1.52),s2M,0,.92,-.4],[bx(9.2,.19,.45),s2T,0,.93,-.3],[bx(.16,1.85,1.25),redM,0,1.28,3.25],[bx(.18,.42,1.28),s2T,0,1.72,3.25],[bx(3.4,.12,.76),s2M,0,.62,3.15]];
+  for(const s of [-1,1]) p2.push([cy(.04,.04,2.4,6),s2D,s*1.85,.35,-.35,0,0,s*.92],[bx(.12,1.8,.04),s2D,0,.15,-4.15,0,0,s*.5],[bx(.48,.12,2.9),redM,s*1.05,-1.28,-.35],[cy(.05,.05,1.25,6),s2D,s*.85,-.7,-.35,0,0,-s*.35]);
+  grp(g,11.1,.02,8.6,-.44,p2);
   const cargoCrates=Array.from({length:6},(_,i)=>{const r=floor(i/3); return grp(g,5.45+(i%3)*.94,-.85+r*.8,-4.4+(r?.08:0),0,[[bx(.84,.74,.84),crateM],[bx(.87,.08,.87),strapM,0,.18,0],[bx(.87,.08,.87),strapM,0,-.18,0]]);});
   const deiceDrums=Array.from({length:4},(_,i)=>grp(g,1.7+i*.62,-.88,-6.6+(i%2)*.34,0,[[cy(.24,.24,.84,12),drumM],[cy(.255,.255,.18,12),bandM,0,.06,0],[cy(.26,.26,.06,12),rimM,0,.4,0],[cy(.26,.26,.06,12),rimM,0,-.4,0]]));
   grp(g,8.8,-1,-1.8,0,[[bx(1.5,.2,1.1),rimM,0,-.12,0],[cy(.38,.38,1.15,12),redM,0,.42,0,0,0,PI/2],[cy(.04,.04,3.2,6),rimM,-1.4,.45,-.5,.3,0,1.2]]);
   grp(g,-.8,-1.08,-7.2,0,[[bx(1.05,.72,.72),yelM],[cy(.13,.13,3.5),ductM,.95,.65,1.45,.56,0,-.72],[sp(.38,7),bas(0xddeeff,.26),2,1.65,2.4]]);
-  grp(g,4.7,-1.42,-6.1,PI*.75,[[cy(.24,.28,1.05),std(0x1f3347,.8),0,.92,0],[bx(.48,.52,.44),yelM,0,1.08,0],[sp(.2),std(0xd9b391,.8),0,1.62,0],[cy(.09,.09,.62,6),std(0x182028,.8),-.11,.31,0],[cy(.09,.09,.62,6),std(0x182028,.8),.11,.31,0],[sp(.15),bas(0xffdf80),-.38,1.26,.32]]);
+  grp(g,6.1,-1.42,-6.5,PI*.68,[[cy(.24,.28,1.05),std(0x1f3347,.8),0,.92,0],[bx(.48,.52,.44),yelM,0,1.08,0],[sp(.2),std(0xd9b391,.8),0,1.62,0],[cy(.09,.09,.62,6),std(0x182028,.8),-.11,.31,0],[cy(.09,.09,.62,6),std(0x182028,.8),.11,.31,0],[sp(.15),bas(0xffdf80),-.38,1.26,.32]]);
   for(const [col,iv,d,x,y,z] of [[0xffcb7a,4.5,52,3.5,6.8,-5.5],[0xffe3b0,4,46,10.2,6.4,5.8],[0x52a8ff,2.4,44,3,4.6,16.5]]){const l=new PointLight(col,iv,d,1); l.position.set(x,y,z); g.add(l);}
   g.visible=false; g.userData={cargoCrates,deiceDrums}; return g;
 }
