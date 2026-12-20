@@ -1,133 +1,62 @@
 // Unified keyboard + optional mouse yoke steering + orbit camera controller.
 
 export class InputController {
-  constructor(canvas, callbacks) {
-    this.canvas = canvas;
-    this.cb = callbacks;
-    this.keys = new Set();
-    this.mouseSteer = false;
-    this.mouseX = 0;
-    this.mouseY = 0;
-    this.orbitYaw = 0.35;
-    this.orbitPitch = 0.22;
-    this.draggingOrbit = false;
-    this.lastPtrX = 0;
-    this.lastPtrY = 0;
+  constructor(canvas, cb) {
+    this.cb = cb; this.keys = new Set(); this.mouseSteer = false; this.mouseX = 0; this.mouseY = 0;
+    this.orbitYaw = 0.35; this.orbitPitch = 0.22; this.dragging = false; this.lx = 0; this.ly = 0;
 
-    this._onKeyDown = (e) => this.handleKeyDown(e);
-    this._onKeyUp = (e) => this.handleKeyUp(e);
-    this._onMouseMove = (e) => this.handleMouseMove(e);
-    this._onMouseDown = (e) => this.handleMouseDown(e);
-    this._onMouseUp = () => { this.draggingOrbit = false; };
-    this._onWheel = (e) => this.handleWheel(e);
-
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
-    window.addEventListener('mousemove', this._onMouseMove);
-    canvas.addEventListener('mousedown', this._onMouseDown);
-    window.addEventListener('mouseup', this._onMouseUp);
-    canvas.addEventListener('wheel', this._onWheel, { passive: true });
+    window.addEventListener('keydown', (e) => this.onKeyDown(e));
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('mousemove', (e) => this.onMove(e));
+    canvas.addEventListener('mousedown', (e) => {
+      cb.onUnlockAudio?.();
+      if (e.button === 0 && cb.isOrbitCamera?.()) { this.dragging = true; this.lx = e.clientX; this.ly = e.clientY; }
+    });
+    window.addEventListener('mouseup', () => { this.dragging = false; });
+    canvas.addEventListener('wheel', (e) => { if (cb.isFlying()) cb.onWheelThrottle?.(e.deltaY < 0 ? 0.06 : -0.06); }, { passive: true });
   }
 
-  handleKeyDown(e) {
-    const code = e.code;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
-      if (this.cb.isFlying()) e.preventDefault();
-    }
-    this.keys.add(code);
+  onKeyDown(e) {
+    const c = e.code;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c) && this.cb.isFlying()) e.preventDefault();
+    this.keys.add(c);
     if (e.repeat) return;
-
     this.cb.onUnlockAudio?.();
-    if (code === 'KeyB' || code === 'Space') this.cb.onDeice?.();
-    else if (code === 'Digit1') this.cb.onDilemma?.(1);
-    else if (code === 'Digit2') this.cb.onDilemma?.(2);
-    else if (code === 'Digit3') this.cb.onDilemma?.(3);
-    else if (code === 'KeyC') this.cb.onCycleCamera?.();
-    else if (code === 'KeyF') this.cb.onCycleFlaps?.();
-    else if (code === 'KeyG') this.cb.onToggleGear?.();
-    else if (code === 'KeyL') this.cb.onToggleLights?.();
-    else if (code === 'KeyJ' || code === 'Enter') this.cb.onDropMail?.();
-    else if (code === 'KeyV') {
-      this.mouseSteer = !this.mouseSteer;
-      this.mouseX = 0;
-      this.mouseY = 0;
-      this.cb.onToast?.(this.mouseSteer ? 'MOUSE YOKE ON (V to toggle)' : 'MOUSE YOKE OFF');
-    }
-    else if (code === 'KeyM') this.cb.onToggleMute?.();
-    else if (code === 'KeyP' || code === 'Escape') this.cb.onTogglePause?.();
-    else if (code === 'KeyR') this.cb.onRestart?.();
-    else if (code === 'KeyH') this.cb.onToggleHelp?.();
+    const map = {
+      KeyB: () => this.cb.onDeice?.(), Space: () => this.cb.onDeice?.(),
+      Digit1: () => this.cb.onDilemma?.(1), Digit2: () => this.cb.onDilemma?.(2), Digit3: () => this.cb.onDilemma?.(3),
+      KeyC: () => this.cb.onCycleCamera?.(), KeyF: () => this.cb.onCycleFlaps?.(), KeyG: () => this.cb.onToggleGear?.(),
+      KeyL: () => this.cb.onToggleLights?.(), KeyJ: () => this.cb.onDropMail?.(), Enter: () => this.cb.onDropMail?.(),
+      KeyM: () => this.cb.onToggleMute?.(), KeyP: () => this.cb.onTogglePause?.(), Escape: () => this.cb.onTogglePause?.(),
+      KeyR: () => this.cb.onRestart?.(), KeyH: () => this.cb.onToggleHelp?.(),
+      KeyV: () => { this.mouseSteer = !this.mouseSteer; this.mouseX = this.mouseY = 0; this.cb.onToast?.(this.mouseSteer ? 'MOUSE YOKE ON [V]' : 'MOUSE YOKE OFF'); },
+    };
+    if (map[c]) map[c]();
   }
 
-  handleKeyUp(e) {
-    this.keys.delete(e.code);
-  }
-
-  handleMouseDown(e) {
-    this.cb.onUnlockAudio?.();
-    if (e.button === 0 && this.cb.isOrbitCamera?.()) {
-      this.draggingOrbit = true;
-      this.lastPtrX = e.clientX;
-      this.lastPtrY = e.clientY;
-    }
-  }
-
-  handleMouseMove(e) {
-    if (this.draggingOrbit) {
-      this.orbitYaw -= (e.clientX - this.lastPtrX) * 0.008;
-      this.orbitPitch = Math.max(-0.25, Math.min(1.1, this.orbitPitch + (e.clientY - this.lastPtrY) * 0.006));
-      this.lastPtrX = e.clientX;
-      this.lastPtrY = e.clientY;
+  onMove(e) {
+    if (this.dragging) {
+      this.orbitYaw -= (e.clientX - this.lx) * 0.008;
+      this.orbitPitch = Math.max(-0.25, Math.min(1.1, this.orbitPitch + (e.clientY - this.ly) * 0.006));
+      this.lx = e.clientX; this.ly = e.clientY;
     }
     if (this.mouseSteer && this.cb.isFlying()) {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      const nx = (e.clientX / w) * 2 - 1;
-      const ny = (e.clientY / h) * 2 - 1;
+      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
       this.mouseX = Math.abs(nx) < 0.06 ? 0 : Math.max(-1, Math.min(1, nx * 1.25));
       this.mouseY = Math.abs(ny) < 0.06 ? 0 : Math.max(-1, Math.min(1, ny * 1.25));
     }
   }
 
-  handleWheel(e) {
-    if (!this.cb.isFlying()) return;
-    this.cb.onWheelThrottle?.(e.deltaY < 0 ? 0.06 : -0.06);
-  }
-
   sampleFlightInput() {
     const k = this.keys;
-    let throttleDelta = 0;
-    if (k.has('KeyW') || k.has('ShiftLeft') || k.has('ShiftRight')) throttleDelta += 1;
-    if (k.has('KeyS') || k.has('ControlLeft') || k.has('ControlRight')) throttleDelta -= 1;
-
-    // Classic flight yoke: ArrowDown / K pulls nose UP; ArrowUp / I pushes nose DOWN
-    let pitch = 0;
-    if (k.has('ArrowDown') || k.has('KeyK')) pitch += 1;
-    if (k.has('ArrowUp') || k.has('KeyI')) pitch -= 1;
-
-    let roll = 0;
-    if (k.has('ArrowRight') || k.has('KeyD')) roll += 1;
-    if (k.has('ArrowLeft') || k.has('KeyA')) roll -= 1;
-
-    let rudder = 0;
-    if (k.has('KeyE')) rudder += 1;
-    if (k.has('KeyQ')) rudder -= 1;
-
-    if (this.mouseSteer) {
-      if (roll === 0) roll = this.mouseX;
-      if (pitch === 0) pitch = this.mouseY;
-    }
-
-    return {
-      throttleDelta,
-      pitch,
-      roll,
-      rudder,
-      brakes: k.has('KeyX'),
-    };
+    const throttleDelta = (k.has('KeyW') || k.has('ShiftLeft') || k.has('ShiftRight') ? 1 : 0) - (k.has('KeyS') || k.has('ControlLeft') || k.has('ControlRight') ? 1 : 0);
+    let pitch = (k.has('ArrowDown') || k.has('KeyK') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyI') ? 1 : 0);
+    let roll = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
+    const rudder = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
+    if (this.mouseSteer) { if (!roll) roll = this.mouseX; if (!pitch) pitch = this.mouseY; }
+    return { throttleDelta, pitch, roll, rudder, brakes: k.has('KeyX') };
   }
 
-  clearKeys() {
-    this.keys.clear();
-  }
+  clearKeys() { this.keys.clear(); }
 }

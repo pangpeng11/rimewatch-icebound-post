@@ -1,876 +1,283 @@
-// High-DPI 2D canvas renderer for Chase HUD, Cockpit Crisis canopy (with creeping windshield
-// frost, riveted glareshield, moving yoke, lit de-ice switch), 6 warm-backlit analog dials
+// High-DPI 2D canvas renderer for Chase HUD, Cockpit Crisis canopy (feathery creeping frost,
+// riveted glareshield, moving gloved yoke, lit de-ice switch), 6 warm-backlit analog dials
 // with dynamic sliding red Vstall bug, vertical temperature layer strip, and live Dilemma Card.
-
 import { SORTIE_CATALOG_STATS } from './sortie-generator.js';
 
-const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
-const MONO = '"JetBrains Mono", "Consolas", monospace';
+const F = '"Segoe UI",system-ui,sans-serif', M = '"JetBrains Mono",Consolas,monospace';
+const PI = Math.PI, TAU = PI * 2, rnd = Math.round, cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function drawFlightHudAndCockpit(ctx, w, h, vm) {
-  ctx.clearRect(0, 0, w, h);
-  const { state, sortie, atmo, dilemma, cameraMode, showCoverBanner, toast, mouseSteer, paused } = vm;
-  if (!state || !sortie) return;
+function box(c, x, y, w, h, r, fill, str, lw = 1.5) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (str) { c.strokeStyle = str; c.lineWidth = lw; c.stroke(); }
+}
+function txt(c, s, x, y, f, col, a = 'left') { c.textAlign = a; c.font = f; c.fillStyle = col; c.fillText(s, x, y); }
 
-  if (cameraMode === 'cockpit') {
-    drawWindshieldFrost(ctx, w, h, state.windshieldFrost, state.iceLoad);
-    drawCockpitCanopyAndPanel(ctx, w, h, state, sortie, atmo);
+export function drawFlightHudAndCockpit(c, w, h, vm) {
+  c.clearRect(0, 0, w, h);
+  const { state: st, sortie, atmo, dilemma, cameraMode: cam, showCoverBanner: cov, toast, mouseSteer, paused } = vm;
+  if (!st || !sortie) return;
+  if (cam === 'cockpit') { drawWindshieldFrost(c, w, h, st.windshieldFrost, st.iceLoad); drawCockpitPanel(c, w, h, st, sortie, atmo); }
+  drawPrimaryTelemetryHeader(c, w, st, sortie, atmo, cov);
+  drawTemperatureLayerStrip(c, w, st, sortie, cam);
+  if (dilemma?.active && cam !== 'cockpit') drawIcingDilemmaCard(c, w, dilemma, cov);
+  if (!cov) drawJobCornerCard(c, st, sortie, cam);
+  if (cam !== 'cockpit') drawChaseInstrumentStrip(c, h, st, sortie, cov);
+  if (cov) drawCoverTaglineAndTicker(c, w, h, sortie, st);
+  else { c.fillStyle = 'rgba(7,14,24,.82)'; c.fillRect(0, h - 24, w, 24); txt(c, `[W/S] THR  [ARROWS/AD] FLY  [Q/E] RUDDER  [B/SPACE] DE-ICE  [1/2/3] ESCAPE  [F] FLAPS  [G] GEAR  [X] BRAKE  [L] LIGHTS  [C] CAM:${cam.toUpperCase()}  [V] MOUSE:${mouseSteer ? 'ON' : 'OFF'}  [H] HELP`, w * 0.5, h - 8, `700 11px ${M}`, '#b9d4e8', 'center'); }
+  if (st.warnings?.length && !cov) {
+    const y0 = cam === 'cockpit' ? 124 : 122;
+    st.warnings.slice(0, 2).forEach((t, i) => {
+      const pw = Math.max(210, t.length * 9.5 + 24);
+      box(c, (w - pw) * 0.5, y0 + i * 29, pw, 24, 6, t.includes('STALL') || t.includes('HEAVY') ? 'rgba(201,36,30,.92)' : 'rgba(184,108,18,.9)');
+      txt(c, t, w * 0.5, y0 + i * 29 + 16, `900 12.5px ${M}`, '#fff', 'center');
+    });
   }
-
-  // Top primary telemetry bar (huge contrast numbers readable at thumbnail scale!)
-  drawPrimaryTelemetryHeader(ctx, w, h, state, sortie, atmo, cameraMode, showCoverBanner);
-
-  // Right-edge vertical temperature layer strip (Warm / Icing / Clear + live aircraft marker)
-  drawTemperatureLayerStrip(ctx, w, h, state, sortie, atmo, cameraMode);
-
-  // Live 3-way Icing Dilemma Card (Descend / Climb / Divert with live computed state numbers)
-  if (dilemma && dilemma.active && cameraMode !== 'cockpit') {
-    drawIcingDilemmaCard(ctx, w, h, dilemma, showCoverBanner);
-  }
-
-  // Left-side Stall-Margin Warning Tape & Job Discipline Card
-  drawStallAndJobPanel(ctx, w, h, state, sortie, cameraMode, showCoverBanner);
-
-  // Chase/Orbit bottom analog instrument cluster + boots bar
-  if (cameraMode !== 'cockpit') {
-    drawChaseInstrumentStrip(ctx, w, h, state, sortie, showCoverBanner);
-  }
-
-  // Cover showcase tagline + honest parametric stats ticker (on Title flyby / ?shot=cover)
-  if (showCoverBanner) {
-    drawCoverTaglineAndTicker(ctx, w, h, sortie, state);
-  } else {
-    drawCompactKeyHintBar(ctx, w, h, state, cameraMode, mouseSteer);
-  }
-
-  // Active flight warnings & toast banner
-  if (state.warnings && state.warnings.length > 0 && !showCoverBanner) {
-    drawWarningPills(ctx, w, h, state.warnings, cameraMode);
-  }
-  if (toast) {
-    drawToast(ctx, w, h, toast);
-  }
-  if (paused) {
-    ctx.fillStyle = 'rgba(7,14,24,0.52)';
-    ctx.fillRect(0, 0, w, h);
-  }
+  if (toast) { const tw = Math.min(540, toast.length * 9.5 + 34); box(c, (w - tw) * 0.5, 132, tw, 32, 8, 'rgba(12,30,48,.94)', '#6be5ff', 2); txt(c, toast, w * 0.5, 153, `800 13px ${F}`, '#fff', 'center'); }
+  if (paused) { c.fillStyle = 'rgba(7,14,24,.52)'; c.fillRect(0, 0, w, h); }
 }
 
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function drawPrimaryTelemetryHeader(ctx, w, h, state, sortie, atmo, cameraMode, isCover) {
-  const stallDanger = !state.onGround && state.stallMarginKt < 11;
-  const boxW = isCover ? 540 : 510;
-  const boxH = isCover ? 92 : 76;
-  const x = isCover ? w - boxW - 22 : (w - boxW) * 0.5;
-  const y = 14;
-
-  roundRect(ctx, x, y, boxW, boxH, 10);
-  ctx.fillStyle = 'rgba(9, 18, 30, 0.86)';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = stallDanger ? '#ff5247' : '#56ccf2';
-  ctx.stroke();
-
+function drawPrimaryTelemetryHeader(c, w, st, sortie, atmo, cov) {
+  const dng = !st.onGround && st.stallMarginKt < 11, bw = cov ? 534 : 500, bh = cov ? 90 : 76, x = cov ? w - bw - 20 : (w - bw) * 0.5, y = 14;
+  box(c, x, y, bw, bh, 10, 'rgba(9,18,30,.88)', dng ? '#ff5247' : '#56ccf2', 2);
   const cols = [
-    {
-      label: `VSTALL ${Math.round(state.stallSpeedKt)} KT`,
-      val: `${Math.round(state.airspeedKt)}`,
-      unit: 'KT',
-      col: stallDanger ? '#ff6459' : '#f4f9ff',
-      subCol: stallDanger ? '#ff6459' : '#7ae8ff',
-    },
-    {
-      label: `${atmo.layer} ${atmo.tempC >= 0 ? '+' : ''}${atmo.tempC.toFixed(1)}°C`,
-      val: `${Math.round(state.altFt).toLocaleString('en-US')}`,
-      unit: 'FT',
-      col: atmo.layer === 'ICING' ? '#7ae8ff' : atmo.layer === 'WARM' ? '#ffcb6b' : '#f4f9ff',
-      subCol: atmo.layer === 'ICING' ? '#5ee0ff' : '#ffcb6b',
-    },
-    {
-      label: `DEST ${sortie.destStrip.code} · ${Math.round(state.fuelKg)}KG`,
-      val: String(Math.round(state.headingDeg) % 360).padStart(3, '0'),
-      unit: '°',
-      col: '#ffd166',
-      subCol: '#b7cee0',
-    },
+    [`${rnd(st.airspeedKt)}KT`, `VSTALL ${rnd(st.stallSpeedKt)} KT`, dng ? '#ff6459' : '#f4f9ff', dng ? '#ff7c73' : '#7ae8ff'],
+    [`${rnd(st.altFt).toLocaleString('en-US')}FT`, `${atmo.layer} ${atmo.tempC >= 0 ? '+' : ''}${atmo.tempC.toFixed(1)}°C`, atmo.layer === 'ICING' ? '#7ae8ff' : atmo.layer === 'WARM' ? '#ffcb6b' : '#f4f9ff', atmo.layer === 'ICING' ? '#5ee0ff' : '#ffcb6b'],
+    [`${String(rnd(st.headingDeg) % 360).padStart(3, '0')}°`, `DEST ${sortie.destStrip.code} · ${rnd(st.fuelKg)}KG`, '#ffd166', '#b7cee0'],
   ];
-
-  const colW = boxW / 3;
-  cols.forEach((c, i) => {
-    const cx = x + i * colW + colW * 0.5;
-    if (i > 0) {
-      ctx.strokeStyle = 'rgba(130, 178, 215, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x + i * colW, y + 10);
-      ctx.lineTo(x + i * colW, y + boxH - 10);
-      ctx.stroke();
-    }
-    ctx.textAlign = 'center';
-    ctx.font = `900 ${isCover ? 38 : 32}px ${MONO}`;
-    ctx.fillStyle = c.col;
-    ctx.fillText(c.val + c.unit, cx, y + (isCover ? 48 : 42));
-    ctx.font = `800 ${isCover ? 13 : 11}px ${FONT}`;
-    ctx.fillStyle = c.subCol;
-    ctx.fillText(c.label, cx, y + boxH - 12);
+  const cw = bw / 3;
+  cols.forEach(([v, sub, c1, c2], i) => {
+    const cx = x + i * cw + cw * 0.5;
+    if (i) { c.strokeStyle = 'rgba(130,178,215,.25)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + i * cw, y + 10); c.lineTo(x + i * cw, y + bh - 10); c.stroke(); }
+    txt(c, v, cx, y + (cov ? 48 : 42), `900 ${cov ? 37 : 32}px ${M}`, c1, 'center');
+    txt(c, sub, cx, y + bh - 12, `800 ${cov ? 13 : 11}px ${F}`, c2, 'center');
   });
-
-  // Prominent Stall Margin Pill right below header
-  if (!state.onGround || isCover) {
-    const margin = Math.round(state.stallMarginKt);
-    const pillW = 248;
-    const pillH = 26;
-    const px = x + 12;
-    const py = y + boxH + 7;
-    roundRect(ctx, px, py, pillW, pillH, 6);
-    ctx.fillStyle = margin < 10 ? 'rgba(196, 36, 30, 0.94)' : margin < 18 ? 'rgba(196, 114, 18, 0.92)' : 'rgba(14, 34, 52, 0.88)';
-    ctx.fill();
-    ctx.strokeStyle = margin < 10 ? '#ff9b93' : '#5ee0ff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.font = `900 13px ${MONO}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(`STALL MARGIN ${margin >= 0 ? '+' : ''}${margin} KT · ICE ${Math.round(state.iceLoad * 100)}%`, px + 10, py + 17);
+  if (!st.onGround || cov) {
+    const m = rnd(st.stallMarginKt);
+    box(c, x + 10, y + bh + 6, 266, 26, 6, m < 10 ? 'rgba(202,36,30,.95)' : m < 18 ? 'rgba(196,114,18,.92)' : 'rgba(14,34,52,.9)', m < 10 ? '#ffa39b' : '#5ee0ff', 1.5);
+    txt(c, `STALL MARGIN ${m >= 0 ? '+' : ''}${m} KT · ICE ${rnd(st.iceLoad * 100)}%`, x + 20, y + bh + 23, `900 13px ${M}`, '#fff');
   }
 }
 
-function drawTemperatureLayerStrip(ctx, w, h, state, sortie, atmo, cameraMode) {
-  const f = sortie.front;
-  const stripW = 86;
-  const stripH = cameraMode === 'cockpit' ? 290 : 300;
-  const x = w - stripW - 18;
-  const y = cameraMode === 'cockpit' ? 114 : 154;
-  const maxAlt = 4000;
-  const altToY = (ft) => y + stripH - Math.max(0, Math.min(1, ft / maxAlt)) * stripH;
-
-  roundRect(ctx, x - 6, y - 28, stripW + 12, stripH + 40, 10);
-  ctx.fillStyle = 'rgba(8, 17, 29, 0.88)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(110, 178, 224, 0.45)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.font = `900 11px ${FONT}`;
-  ctx.fillStyle = '#9fd8f5';
-  ctx.fillText('TEMP LAYERS', x + stripW * 0.5, y - 10);
-
-  // Draw bands: Clear / Warm Aloft / Icing Cloud / Warm Valley
-  ctx.fillStyle = '#152d4a';
-  ctx.fillRect(x, y, stripW, stripH);
-
-  // Warm Aloft Inversion band if present
+function drawTemperatureLayerStrip(c, w, st, sortie, cam) {
+  const f = sortie.front, sw = 88, sh = cam === 'cockpit' ? 276 : 296, x = w - sw - 16, y = cam === 'cockpit' ? 114 : 154;
+  const toY = (ft) => y + sh - cl(ft / 4000, 0, 1) * sh;
+  box(c, x - 6, y - 26, sw + 12, sh + 38, 10, 'rgba(8,17,29,.9)', 'rgba(110,178,224,.48)');
+  txt(c, 'TEMP LAYERS', x + sw * 0.5, y - 9, `900 11px ${F}`, '#9fd8f5', 'center');
+  c.fillStyle = '#142d4a'; c.fillRect(x, y, sw, sh);
   if (f.warmAloftMinFt < 5000) {
-    const yTop = altToY(maxAlt);
-    const yBot = altToY(f.warmAloftMinFt);
-    ctx.fillStyle = 'rgba(245, 165, 52, 0.42)';
-    ctx.fillRect(x, yTop, stripW, yBot - yTop);
-    ctx.fillStyle = '#ffd580';
-    ctx.font = `800 10px ${FONT}`;
-    ctx.fillText(`WARM +${f.aloftTempC.toFixed(0)}°C`, x + stripW * 0.5, (yTop + yBot) * 0.5 + 4);
-  } else {
-    ctx.fillStyle = '#8db4d6';
-    ctx.font = `800 10px ${FONT}`;
-    ctx.fillText('CLEAR TOPS', x + stripW * 0.5, y + 20);
-  }
+    const y0 = toY(4000), y1 = toY(f.warmAloftMinFt);
+    c.fillStyle = 'rgba(245,165,52,.46)'; c.fillRect(x, y0, sw, y1 - y0);
+    txt(c, `WARM +${f.aloftTempC.toFixed(0)}°C`, x + sw * 0.5, (y0 + y1) * 0.5 + 4, `900 10px ${F}`, '#ffe099', 'center');
+  } else txt(c, 'CLEAR TOPS', x + sw * 0.5, y + 20, `800 10px ${F}`, '#8db4d6', 'center');
 
-  // Freezing Icing Cloud Band (high-contrast cyan with frost hatch)
-  const yIceTop = altToY(f.icingTopFt);
-  const yIceBot = altToY(f.icingBaseFt);
-  ctx.fillStyle = 'rgba(72, 202, 245, 0.46)';
-  ctx.fillRect(x, yIceTop, stripW, yIceBot - yIceTop);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, yIceTop, stripW, yIceBot - yIceTop);
-  ctx.clip();
-  ctx.strokeStyle = 'rgba(220, 248, 255, 0.35)';
-  ctx.lineWidth = 2;
-  for (let d = -stripH; d < stripW + stripH; d += 12) {
-    ctx.beginPath();
-    ctx.moveTo(x + d, yIceTop);
-    ctx.lineTo(x + d - 40, yIceBot);
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle = '#6ce5ff';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x, yIceTop, stripW, yIceBot - yIceTop);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `900 11px ${FONT}`;
-  ctx.fillText('ICING BAND', x + stripW * 0.5, (yIceTop + yIceBot) * 0.5 - 2);
-  ctx.font = `800 10px ${MONO}`;
-  ctx.fillStyle = '#d4f6ff';
-  ctx.fillText(`${f.icingPeakTempC.toFixed(0)}°C RIME`, x + stripW * 0.5, (yIceTop + yIceBot) * 0.5 + 12);
+  const yT = toY(f.icingTopFt), yB = toY(f.icingBaseFt);
+  c.fillStyle = 'rgba(72,202,245,.48)'; c.fillRect(x, yT, sw, yB - yT);
+  c.save(); c.beginPath(); c.rect(x, yT, sw, yB - yT); c.clip(); c.strokeStyle = 'rgba(225,248,255,.34)'; c.lineWidth = 2;
+  for (let d = -sh; d < sw + sh; d += 12) { c.beginPath(); c.moveTo(x + d, yT); c.lineTo(x + d - 40, yB); c.stroke(); }
+  c.restore(); c.strokeStyle = '#6ce5ff'; c.lineWidth = 2; c.strokeRect(x, yT, sw, yB - yT);
+  txt(c, 'ICING BAND', x + sw * 0.5, (yT + yB) * 0.5 - 2, `900 11px ${F}`, '#fff', 'center');
+  txt(c, `${f.icingPeakTempC.toFixed(0)}°C RIME`, x + sw * 0.5, (yT + yB) * 0.5 + 12, `800 10px ${M}`, '#dcf8ff', 'center');
 
-  // Warm Valley Band near sea level
   if (f.surfaceTempC >= 0.4) {
-    const yWTop = altToY(f.warmLowMaxFt);
-    const yWBot = altToY(0);
-    ctx.fillStyle = 'rgba(242, 169, 60, 0.48)';
-    ctx.fillRect(x, yWTop, stripW, yWBot - yWTop);
-    ctx.fillStyle = '#ffe099';
-    ctx.font = `900 10px ${FONT}`;
-    ctx.fillText(`WARM +${f.surfaceTempC.toFixed(0)}°C`, x + stripW * 0.5, (yWTop + yWBot) * 0.5 + 4);
-  } else {
-    ctx.fillStyle = '#9cb8d4';
-    ctx.font = `800 10px ${FONT}`;
-    ctx.fillText(`COLD ${f.surfaceTempC.toFixed(0)}°C`, x + stripW * 0.5, y + stripH - 12);
-  }
+    const yW = toY(f.warmLowMaxFt); c.fillStyle = 'rgba(242,169,60,.48)'; c.fillRect(x, yW, sw, y + sh - yW);
+    txt(c, `WARM +${f.surfaceTempC.toFixed(0)}°C`, x + sw * 0.5, (yW + y + sh) * 0.5 + 4, `900 10px ${F}`, '#ffe39e', 'center');
+  } else txt(c, `COLD ${f.surfaceTempC.toFixed(0)}°C`, x + sw * 0.5, y + sh - 10, `800 10px ${F}`, '#9cb8d4', 'center');
 
-  // Aircraft live altitude pointer inside the layer strip
-  const py = altToY(state.altFt);
-  ctx.fillStyle = '#ff5c38';
-  ctx.beginPath();
-  ctx.moveTo(x - 10, py - 7);
-  ctx.lineTo(x + 6, py);
-  ctx.lineTo(x - 10, py + 7);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, py);
-  ctx.lineTo(x + stripW, py);
-  ctx.stroke();
-
-  ctx.font = `900 10px ${MONO}`;
-  ctx.fillStyle = '#ffe38f';
-  ctx.fillText(`${Math.round(state.altFt)} FT`, x + stripW * 0.5, y + stripH + 9);
+  const py = toY(st.altFt);
+  c.fillStyle = '#ff5c38'; c.beginPath(); c.moveTo(x - 10, py - 7); c.lineTo(x + 6, py); c.lineTo(x - 10, py + 7); c.closePath(); c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(x, py); c.lineTo(x + sw, py); c.stroke();
+  txt(c, `${rnd(st.altFt)} FT`, x + sw * 0.5, y + sh + 9, `900 10px ${M}`, '#ffe38f', 'center');
 }
 
-function drawIcingDilemmaCard(ctx, w, h, dilemma, isCover) {
-  const cardW = isCover ? 378 : 344;
-  const rowH = isCover ? 64 : 58;
-  const cardH = 44 + dilemma.options.length * (rowH + 7) + 8;
-  const x = w - cardW - 116;
-  const y = isCover ? 152 : 114;
-
-  roundRect(ctx, x, y, cardW, cardH, 10);
-  ctx.fillStyle = 'rgba(10, 19, 32, 0.92)';
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = dilemma.severity === 'SEVERE' ? '#ff4d42' : '#5ee0ff';
-  ctx.stroke();
-
-  // Header bar
-  roundRect(ctx, x + 2, y + 2, cardW - 4, 34, 8);
-  ctx.fillStyle = dilemma.severity === 'SEVERE' ? 'rgba(186, 36, 30, 0.85)' : 'rgba(20, 92, 134, 0.85)';
-  ctx.fill();
-  ctx.textAlign = 'left';
-  ctx.font = `900 14px ${FONT}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(`RIME ${dilemma.icePct}% · DECIDE ESCAPE [1/2/3]`, x + 12, y + 24);
-
-  dilemma.options.forEach((opt, i) => {
-    const ry = y + 43 + i * (rowH + 7);
-    const selected = dilemma.selectedKey === opt.key;
-    roundRect(ctx, x + 9, ry, cardW - 18, rowH, 7);
-    ctx.fillStyle = selected ? 'rgba(232, 108, 44, 0.34)' : 'rgba(22, 38, 56, 0.86)';
-    ctx.fill();
-    ctx.lineWidth = selected ? 2.5 : 1.2;
-    ctx.strokeStyle = selected ? '#ffbe55' : opt.caution ? 'rgba(255, 110, 92, 0.65)' : 'rgba(110, 185, 224, 0.45)';
-    ctx.stroke();
-
-    // Key badge
-    roundRect(ctx, x + 16, ry + 11, 26, 26, 5);
-    ctx.fillStyle = selected ? '#ff9d3b' : '#25425e';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.font = `900 15px ${MONO}`;
-    ctx.fillStyle = selected ? '#0d1520' : '#ffffff';
-    ctx.fillText(String(opt.key), x + 29, ry + 29);
-
-    ctx.textAlign = 'left';
-    ctx.font = `900 13px ${FONT}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(opt.title, x + 50, ry + 20);
-
-    ctx.font = `800 12px ${MONO}`;
-    ctx.fillStyle = opt.caution ? '#ff8b7d' : '#7ef2c8';
-    ctx.fillText(opt.metricPrimary, x + 50, ry + 38);
-
-    ctx.font = `700 11px ${FONT}`;
-    ctx.fillStyle = '#c4daeb';
-    ctx.fillText(opt.metricSecondary, x + 50, ry + 54);
+function drawIcingDilemmaCard(c, w, dil, cov) {
+  const cw = cov ? 372 : 340, rh = cov ? 64 : 58, ch = 44 + dil.options.length * (rh + 7) + 8;
+  const x = w - cw - 116, y = cov ? 152 : 114, sev = dil.severity === 'SEVERE';
+  box(c, x, y, cw, ch, 10, 'rgba(10,19,32,.92)', sev ? '#ff4d42' : '#5ee0ff', 2.4);
+  box(c, x + 2, y + 2, cw - 4, 34, 8, sev ? 'rgba(186,36,30,.88)' : 'rgba(20,92,134,.88)');
+  txt(c, `RIME ${dil.icePct}% · DECIDE ESCAPE [1/2/3]`, x + 12, y + 24, `900 14px ${F}`, '#fff');
+  dil.options.forEach((o, i) => {
+    const ry = y + 43 + i * (rh + 7), sel = dil.selectedKey === o.key;
+    box(c, x + 9, ry, cw - 18, rh, 7, sel ? 'rgba(232,108,44,.36)' : 'rgba(22,38,56,.88)', sel ? '#ffbe55' : o.caution ? 'rgba(255,110,92,.68)' : 'rgba(110,185,224,.45)', sel ? 2.4 : 1.2);
+    box(c, x + 16, ry + 11, 26, 26, 5, sel ? '#ff9d3b' : '#25425e');
+    txt(c, String(o.key), x + 29, ry + 29, `900 15px ${M}`, sel ? '#0d1520' : '#fff', 'center');
+    txt(c, o.title, x + 50, ry + 20, `900 13px ${F}`, '#fff');
+    txt(c, o.metricPrimary, x + 50, ry + 38, `800 12px ${M}`, o.caution ? '#ff8b7d' : '#7ef2c8');
+    txt(c, o.metricSecondary, x + 50, ry + 54, `700 11px ${F}`, '#c4daeb');
   });
 }
 
-function drawStallAndJobPanel(ctx, w, h, state, sortie, cameraMode, isCover) {
-  if (isCover) return; // Cover puts bold RIMEWATCH title & tagline on top-left instead!
-  const x = 16;
-  const y = 14;
-  const bw = 278;
-  const bh = cameraMode === 'cockpit' ? 104 : 118;
-
-  roundRect(ctx, x, y, bw, bh, 10);
-  ctx.fillStyle = 'rgba(9, 18, 30, 0.84)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(112, 178, 220, 0.45)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = `900 12px ${MONO}`;
-  ctx.fillStyle = '#ff9c47';
-  ctx.fillText(`SORTIE #${sortie.id} · ${sortie.job.name.toUpperCase()}`, x + 12, y + 22);
-
-  ctx.font = `700 12px ${FONT}`;
-  ctx.fillStyle = '#eef6fc';
-  ctx.fillText(`${sortie.originStrip.code} → ${sortie.destStrip.name} (${sortie.destStrip.surface.toUpperCase()})`, x + 12, y + 40);
-
-  ctx.font = `700 11px ${FONT}`;
-  ctx.fillStyle = '#9ec7e3';
-  ctx.fillText(sortie.job.short + ' · ' + sortie.front.short, x + 12, y + 58);
-
-  const distDestNm = Math.hypot(sortie.destStrip.x - state.x, sortie.destStrip.z - state.z) / 1852;
-  const bearing = ((Math.atan2(sortie.destStrip.x - state.x, -(sortie.destStrip.z - state.z)) * 180) / Math.PI + 360) % 360;
-  ctx.font = `800 12px ${MONO}`;
-  ctx.fillStyle = '#7ef2c8';
-  ctx.fillText(`DEST ${distDestNm.toFixed(1)} NM · BRG ${String(Math.round(bearing)).padStart(3, '0')}°`, x + 12, y + 78);
-
-  ctx.fillStyle = state.deiceCyclesLeft <= 1 ? '#ff7066' : '#6ce5ff';
-  const bootTxt = state.bootActiveTimer > 0
-    ? `BOOTS INFLATING (${state.bootActiveTimer.toFixed(1)}s)`
-    : `BOOTS ${state.deiceCyclesLeft}/${state.deiceCyclesMax} · [B] SHED ICE`;
-  ctx.fillText(bootTxt, x + 12, y + 98);
+function drawJobCornerCard(c, st, sortie, cam) {
+  const x = 16, y = 14, nm = Math.hypot(sortie.destStrip.x - st.x, sortie.destStrip.z - st.z) / 1852;
+  const brg = ((Math.atan2(sortie.destStrip.x - st.x, -(sortie.destStrip.z - st.z)) * 180) / PI + 360) % 360;
+  box(c, x, y, 278, cam === 'cockpit' ? 104 : 114, 10, 'rgba(9,18,30,.86)', 'rgba(112,178,220,.48)');
+  txt(c, `SORTIE #${sortie.id} · ${sortie.job.name.toUpperCase()}`, x + 12, y + 22, `900 12px ${M}`, '#ff9c47');
+  txt(c, `${sortie.originStrip.code} → ${sortie.destStrip.name} (${sortie.destStrip.surface.toUpperCase()})`, x + 12, y + 40, `700 12px ${F}`, '#eef6fc');
+  txt(c, `${sortie.job.short} · ${sortie.front.short}`, x + 12, y + 57, `700 11px ${F}`, '#9ec7e3');
+  txt(c, `DEST ${nm.toFixed(1)} NM · BRG ${String(rnd(brg)).padStart(3, '0')}°`, x + 12, y + 76, `800 12px ${M}`, '#7ef2c8');
+  txt(c, st.bootActiveTimer > 0 ? `BOOTS INFLATING (${st.bootActiveTimer.toFixed(1)}s)` : `BOOTS ${st.deiceCyclesLeft}/${st.deiceCyclesMax} · [B] SHED ICE`, x + 12, y + 95, `800 12px ${M}`, st.deiceCyclesLeft <= 1 ? '#ff7066' : '#6ce5ff');
 }
 
-function drawChaseInstrumentStrip(ctx, w, h, state, sortie, isCover) {
-  const r = isCover ? 40 : 35;
-  const gap = isCover ? 92 : 82;
-  const totalW = gap * 6 + 18;
-  const startX = 24;
-  const baseY = isCover ? h - 86 : h - 78;
-
-  roundRect(ctx, startX - 10, baseY - r - 14, totalW, r * 2 + 24, 12);
-  ctx.fillStyle = 'rgba(10, 18, 28, 0.88)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(130, 178, 212, 0.42)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  const cx0 = startX + r + 2;
-  drawAirspeedDial(ctx, cx0, baseY, r, state);
-  drawAttitudeDial(ctx, cx0 + gap, baseY, r, state);
-  drawAltimeterDial(ctx, cx0 + gap * 2, baseY, r, state);
-  drawVsiDial(ctx, cx0 + gap * 3, baseY, r, state);
-  drawHeadingDial(ctx, cx0 + gap * 4, baseY, r, state, sortie);
-  drawIceFuelDial(ctx, cx0 + gap * 5, baseY, r, state);
-
-  // De-ice boot status card beside dials
-  const bx = startX + totalW + 8;
-  const bw = isCover ? 228 : 204;
-  const bh = r * 2 + 24;
-  roundRect(ctx, bx, baseY - r - 14, bw, bh, 12);
-  ctx.fillStyle = state.bootActiveTimer > 0 ? 'rgba(20, 96, 130, 0.94)' : 'rgba(12, 22, 34, 0.88)';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = state.bootActiveTimer > 0 ? '#7ef2ff' : '#e87935';
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = `900 13px ${FONT}`;
-  ctx.fillStyle = state.bootActiveTimer > 0 ? '#7ef2ff' : '#ffd166';
-  ctx.fillText(state.bootActiveTimer > 0 ? 'DE-ICE BOOTS: SHEDDING!' : `DE-ICE [B] · ${state.deiceCyclesLeft}/${state.deiceCyclesMax} LEFT`, bx + 12, baseY - 22);
-
-  // Ice load meter bar
-  const barW = bw - 24;
-  ctx.fillStyle = '#182b3f';
-  ctx.fillRect(bx + 12, baseY - 11, barW, 13);
-  ctx.fillStyle = state.iceLoad > 0.5 ? '#ff594f' : '#5ee0ff';
-  ctx.fillRect(bx + 12, baseY - 11, barW * Math.min(1, state.iceLoad), 13);
-  ctx.strokeStyle = '#9adcf5';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(bx + 12, baseY - 11, barW, 13);
-
-  ctx.font = `800 11px ${MONO}`;
-  ctx.fillStyle = '#eef6fc';
-  ctx.fillText(`RIME ${Math.round(state.iceLoad * 100)}% · THR ${Math.round(state.throttle * 100)}% · FLP ${state.flaps * 15}°`, bx + 12, baseY + 18);
-  ctx.fillStyle = '#9ec7e3';
-  ctx.fillText(`G ${state.gLoad.toFixed(1)} · BOOT HLTH ${Math.round(state.bootHealthPct)}%`, bx + 12, baseY + 34);
+function drawChaseInstrumentStrip(c, h, st, sortie, cov) {
+  const r = cov ? 40 : 35, gap = cov ? 92 : 82, tw = gap * 6 + 18, sx = 22, by = cov ? h - 86 : h - 78;
+  box(c, sx - 10, by - r - 14, tw, r * 2 + 24, 12, 'rgba(10,18,28,.9)', 'rgba(130,178,212,.45)');
+  drawSixPackDials(c, sx + r + 2, by, r, gap, st, sortie);
+  const bx = sx + tw + 6, bw = cov ? 236 : 208, act = st.bootActiveTimer > 0;
+  box(c, bx, by - r - 14, bw, r * 2 + 24, 12, act ? 'rgba(18,96,132,.95)' : 'rgba(12,22,34,.9)', act ? '#7ef2ff' : '#e87935', 2);
+  txt(c, act ? 'DE-ICE BOOTS: SHEDDING!' : `DE-ICE [B] · ${st.deiceCyclesLeft}/${st.deiceCyclesMax}`, bx + 12, by - 22, `900 13px ${F}`, act ? '#7ef2ff' : '#ffd166');
+  c.fillStyle = '#182b3f'; c.fillRect(bx + 12, by - 11, bw - 24, 13);
+  c.fillStyle = st.iceLoad > 0.5 ? '#ff594f' : '#5ee0ff'; c.fillRect(bx + 12, by - 11, (bw - 24) * Math.min(1, st.iceLoad), 13);
+  c.strokeStyle = '#9adcf5'; c.lineWidth = 1; c.strokeRect(bx + 12, by - 11, bw - 24, 13);
+  txt(c, `RIME ${rnd(st.iceLoad * 100)}% · THR ${rnd(st.throttle * 100)}% · FLP ${st.flaps * 15}°`, bx + 12, by + 18, `800 11px ${M}`, '#eef6fc');
+  txt(c, `G ${st.gLoad.toFixed(1)} · BOOTS ${st.deiceCyclesLeft}/${st.deiceCyclesMax} · HLTH ${rnd(st.bootHealthPct)}%`, bx + 12, by + 35, `800 11px ${M}`, '#9ec7e3');
 }
 
-function drawCoverTaglineAndTicker(ctx, w, h, sortie, state) {
-  // Bold top-left RIMEWATCH title & hook tagline — unmistakable at 768x480 contact sheet!
-  const px = 22;
-  const py = 14;
-  roundRect(ctx, px, py, 560, 108, 12);
-  ctx.fillStyle = 'rgba(8, 17, 29, 0.86)';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(116, 214, 248, 0.65)';
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = `900 17px ${MONO}`;
-  ctx.fillStyle = '#6be5ff';
-  ctx.fillText(`RIMEWATCH · SORTIE #${sortie.id} · ${sortie.airframe.name.toUpperCase()}`, px + 16, py + 26);
-
-  ctx.font = `900 34px ${FONT}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('THE ICE IS FLYING THE PLANE.', px + 16, py + 66);
-
-  ctx.font = `800 14px ${FONT}`;
-  ctx.fillStyle = '#ffbe5c';
-  ctx.fillText(`WING ICE RAISES STALL SPEED (${Math.round(state.stallSpeedKt)} KT) · DESCEND, CLIMB OR DIVERT`, px + 16, py + 92);
-
-  // Full-width bottom honest stats ticker derived straight from SORTIE_CATALOG_STATS
-  const th = 32;
-  ctx.fillStyle = 'rgba(7, 14, 24, 0.94)';
-  ctx.fillRect(0, h - th, w, th);
-  ctx.fillStyle = '#5ee0ff';
-  ctx.fillRect(0, h - th, w, 2);
-
+function drawCoverTaglineAndTicker(c, w, h, sortie, st) {
+  box(c, 20, 14, 566, 108, 12, 'rgba(8,17,29,.88)', 'rgba(116,214,248,.72)', 2);
+  txt(c, `RIMEWATCH · SORTIE #${sortie.id} · ${sortie.airframe.name.toUpperCase()}`, 36, 40, `900 16px ${M}`, '#6be5ff');
+  txt(c, 'THE ICE IS FLYING THE PLANE.', 36, 80, `900 34px ${F}`, '#fff');
+  txt(c, `WING ICE RAISES STALL SPEED (${rnd(st.stallSpeedKt)} KT) · DESCEND, CLIMB OR DIVERT`, 36, 106, `800 14px ${F}`, '#ffbe5c');
+  c.fillStyle = 'rgba(7,14,24,.95)'; c.fillRect(0, h - 32, w, 32); c.fillStyle = '#5ee0ff'; c.fillRect(0, h - 32, w, 2);
   const s = SORTIE_CATALOG_STATS;
-  const ticker = `${s.totalSorties.toLocaleString('en-US')} SORTIES  ·  ${s.strips} FJORD STRIPS  ·  ${s.jobs} JOB KINDS  ·  ${s.airframes} AIRCRAFT  ·  ${s.fronts} WEATHER FRONTS  ·  ${s.startStates} START STATES  ·  ${s.totalMedals.toLocaleString('en-US')} MEDALS`;
-  ctx.textAlign = 'center';
-  ctx.font = `900 14px ${MONO}`;
-  ctx.fillStyle = '#edf7ff';
-  ctx.fillText(ticker, w * 0.5, h - 10);
+  txt(c, `${s.totalSorties.toLocaleString('en-US')} SORTIES  ·  ${s.strips} FJORD STRIPS  ·  ${s.jobs} JOB KINDS  ·  ${s.airframes} AIRCRAFT  ·  ${s.fronts} WEATHER FRONTS  ·  ${s.startStates} START STATES  ·  ${s.totalMedals.toLocaleString('en-US')} MEDALS`, w * 0.5, h - 10, `900 14px ${M}`, '#edf7ff', 'center');
 }
 
-function drawCompactKeyHintBar(ctx, w, h, state, cameraMode, mouseSteer) {
-  ctx.fillStyle = 'rgba(7, 14, 24, 0.8)';
-  ctx.fillRect(0, h - 24, w, 24);
-  ctx.textAlign = 'center';
-  ctx.font = `700 11px ${MONO}`;
-  ctx.fillStyle = '#b9d4e8';
-  ctx.fillText(
-    `[W/S] THR  [ARROWS/AD] FLY  [Q/E] RUDDER  [B/SPACE] DE-ICE BOOTS  [1/2/3] ESCAPE  [F] FLAPS  [G] GEAR  [X] BRAKE  [L] LIGHTS  [C] CAM:${cameraMode.toUpperCase()}  [V] MOUSE:${mouseSteer ? 'ON' : 'OFF'}  [H] HELP`,
-    w * 0.5,
-    h - 8
-  );
-}
+function drawWindshieldFrost(c, w, h, frost, ice) {
+  const a = cl(Math.max(frost, ice * 0.95), 0.12, 1), th = h * 0.6;
+  const halo = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+    const g = c.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(225,244,255,${0.48 + a * 0.36})`); g.addColorStop(0.55, `rgba(195,232,252,${a * 0.26})`); g.addColorStop(1, 'rgba(195,232,252,0)');
+    c.fillStyle = g; c.fillRect(rx, ry, rw, rh);
+  };
+  halo(0, 0, w * (0.14 + a * 0.16), 0, 0, 0, w * 0.36, th);
+  halo(w, 0, w * (0.86 - a * 0.16), 0, w * 0.64, 0, w * 0.36, th);
+  halo(0, 0, 0, h * (0.1 + a * 0.14), 0, 0, w, h * 0.28);
 
-function drawWarningPills(ctx, w, h, warnings, cameraMode) {
-  const y = cameraMode === 'cockpit' ? 104 : 118;
-  warnings.slice(0, 3).forEach((txt, i) => {
-    const pw = Math.max(210, txt.length * 9.5 + 24);
-    const px = (w - pw) * 0.5;
-    const py = y + i * 30;
-    roundRect(ctx, px, py, pw, 25, 6);
-    ctx.fillStyle = txt.includes('STALL') || txt.includes('HEAVY') ? 'rgba(201, 36, 30, 0.92)' : 'rgba(184, 108, 18, 0.9)';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.font = `900 13px ${MONO}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(txt, w * 0.5, py + 17);
-  });
-}
-
-function drawToast(ctx, w, h, toast) {
-  const tw = Math.min(540, toast.length * 10 + 36);
-  roundRect(ctx, (w - tw) * 0.5, h - 148, tw, 34, 8);
-  ctx.fillStyle = 'rgba(14, 34, 54, 0.94)';
-  ctx.fill();
-  ctx.strokeStyle = '#6be5ff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.font = `800 14px ${FONT}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(toast, w * 0.5, h - 126);
-}
-
-// ---- COCKPIT CRISIS OVERLAY (creeping windshield frost, riveted panel, 6 huge dials, de-ice switch, yoke) ----
-
-function drawWindshieldFrost(ctx, w, h, frost, iceLoad) {
-  const amt = Math.max(0.08, Math.min(1, Math.max(frost, iceLoad * 0.95)));
-  const reachX = w * (0.08 + amt * 0.23);
-  const reachY = h * (0.06 + amt * 0.16);
-
-  // Cold frosty vignette gradient around canopy borders
-  const grad = ctx.createRadialGradient(w * 0.5, h * 0.34, Math.min(w, h) * (0.38 - amt * 0.14), w * 0.5, h * 0.38, w * 0.64);
-  grad.addColorStop(0, 'rgba(210, 242, 255, 0)');
-  grad.addColorStop(0.65, `rgba(195, 234, 255, ${amt * 0.22})`);
-  grad.addColorStop(1, `rgba(232, 248, 255, ${0.28 + amt * 0.55})`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h * 0.68);
-
-  // Jagged crystalline frost needles creeping inward from top, left, and right windshield edges
-  ctx.save();
-  ctx.fillStyle = `rgba(228, 246, 255, ${0.28 + amt * 0.46})`;
-  ctx.strokeStyle = `rgba(255, 255, 255, ${0.35 + amt * 0.45})`;
-  ctx.lineWidth = 1.4;
-
-  // Left & Right edge frost teeth
-  for (const side of [-1, 1]) {
-    const baseX = side < 0 ? 0 : w;
-    ctx.beginPath();
-    ctx.moveTo(baseX, 0);
-    const steps = 16;
-    for (let i = 0; i <= steps; i++) {
-      const py = (i / steps) * h * 0.66;
-      const tooth = (0.45 + 0.55 * Math.abs(Math.sin(i * 2.3 + side))) * reachX * (1 - 0.32 * Math.sin((i / steps) * Math.PI));
-      ctx.lineTo(baseX - side * tooth, py);
+  const br = (x0, y0, ang, len, al) => {
+    const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
+    c.strokeStyle = `rgba(240,250,255,${al})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.lineWidth = 1;
+    for (let k = 0.35; k <= 0.82; k += 0.24) {
+      const bx = x0 + (x1 - x0) * k, by = y0 + (y1 - y0) * k, sb = len * (0.34 - k * 0.14);
+      c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + Math.cos(ang + 0.62) * sb, by + Math.sin(ang + 0.62) * sb);
+      c.moveTo(bx, by); c.lineTo(bx + Math.cos(ang - 0.62) * sb, by + Math.sin(ang - 0.62) * sb); c.stroke();
     }
-    ctx.lineTo(baseX, h * 0.66);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  };
+  for (let i = 0; i < 16; i++) {
+    const py = 24 + (i / 15) * (th - 42), ln = (55 + ((i * 37) % 75)) * (0.45 + a * 0.85);
+    br(14, py, -0.22 + ((i % 5) - 2) * 0.14, ln, 0.32 + a * 0.45);
+    br(w - 14, py, PI + 0.22 + ((i % 5) - 2) * 0.14, ln, 0.32 + a * 0.45);
   }
-
-  // Top canopy frost fringe
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  for (let i = 0; i <= 22; i++) {
-    const px = (i / 22) * w;
-    const drop = (0.35 + 0.65 * Math.abs(Math.cos(i * 1.9))) * reachY;
-    ctx.lineTo(px, drop);
-  }
-  ctx.lineTo(w, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+  for (let i = 0; i < 16; i++) br(45 + (i / 15) * (w - 90), 12, PI * 0.5 + ((i % 5) - 2) * 0.18, (36 + ((i * 29) % 58)) * (0.4 + a * 0.8), 0.28 + a * 0.4);
 }
 
-function drawCockpitCanopyAndPanel(ctx, w, h, state, sortie, atmo) {
-  const dashTop = Math.round(h * 0.575);
+function drawCockpitPanel(c, w, h, st, sortie, atmo) {
+  const dt = rnd(h * 0.585);
+  c.fillStyle = '#18212b'; c.fillRect(0, 0, w, 15); c.fillRect(w * 0.5 - 3, 0, 6, dt);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(44, 0); c.lineTo(22, dt); c.lineTo(0, dt); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(w, 0); c.lineTo(w - 44, 0); c.lineTo(w - 22, dt); c.lineTo(w, dt); c.closePath(); c.fill();
 
-  // Riveted aluminum windshield pillars + center mullion + overhead brow
-  ctx.fillStyle = '#18212b';
-  ctx.fillRect(0, 0, w, 16);
-  // Left & Right A-pillars
-  ctx.beginPath();
-  ctx.moveTo(0, 0); ctx.lineTo(54, 0); ctx.lineTo(28, dashTop); ctx.lineTo(0, dashTop); ctx.closePath(); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(w, 0); ctx.lineTo(w - 54, 0); ctx.lineTo(w - 28, dashTop); ctx.lineTo(w, dashTop); ctx.closePath(); ctx.fill();
-  // Slim center compass post
-  ctx.fillStyle = '#1b242f';
-  ctx.fillRect(w * 0.5 - 7, 0, 14, dashTop);
+  const pg = c.createLinearGradient(0, dt, 0, h);
+  pg.addColorStop(0, '#2c3745'); pg.addColorStop(0.08, '#1b242f'); pg.addColorStop(1, '#0f151d');
+  c.fillStyle = pg; c.beginPath(); c.moveTo(0, dt + 12); c.quadraticCurveTo(w * 0.5, dt - 18, w, dt + 12);
+  c.lineTo(w, h); c.lineTo(0, h); c.closePath(); c.fill(); c.strokeStyle = '#53687e'; c.lineWidth = 3; c.stroke();
 
-  // Glare shield lip & weathered steel instrument panel
-  const panelGrad = ctx.createLinearGradient(0, dashTop, 0, h);
-  panelGrad.addColorStop(0, '#2a3440');
-  panelGrad.addColorStop(0.08, '#1b232d');
-  panelGrad.addColorStop(1, '#10161d');
-  ctx.fillStyle = panelGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, dashTop + 14);
-  ctx.quadraticCurveTo(w * 0.5, dashTop - 22, w, dashTop + 14);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#4c5f73';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  const qx = 16, qy = dt + 20, mgn = rnd(st.stallMarginKt);
+  box(c, qx, qy, 146, 152, 8, 'rgba(14,22,33,.95)', '#ff6b4a', 2);
+  txt(c, 'STALL MARGIN', qx + 73, qy + 20, `900 12px ${F}`, '#ffbe55', 'center');
+  txt(c, `${mgn >= 0 ? '+' : ''}${mgn} KT`, qx + 73, qy + 56, `900 30px ${M}`, mgn < 10 ? '#ff594f' : '#7ef2c8', 'center');
+  txt(c, `VSTALL ${rnd(st.stallSpeedKt)} KT`, qx + 73, qy + 78, `800 12px ${M}`, '#ff948a', 'center');
+  txt(c, `THR ${rnd(st.throttle * 100)}% · FLP ${st.flaps * 15}°`, qx + 73, qy + 102, `800 11px ${M}`, '#ffd166', 'center');
+  txt(c, st.buffet > 0.2 ? 'STALL BUFFET!' : `BOOT ${rnd(st.bootHealthPct)}%`, qx + 73, qy + 124, `900 11px ${M}`, st.buffet > 0.2 ? '#ff594f' : '#80c4e8', 'center');
+  txt(c, `OAT ${atmo.tempC.toFixed(1)}°C`, qx + 73, qy + 142, `800 11px ${M}`, '#6ce5ff', 'center');
 
-  // Panel rivets & warm weathered metallic plate behind gauges
-  const plateX = Math.round(w * 0.14);
-  const plateW = Math.round(w * 0.72);
-  const plateY = dashTop + 14;
-  const plateH = h - dashTop - 36;
-  roundRect(ctx, plateX, plateY, plateW, plateH, 12);
-  ctx.fillStyle = '#202a36';
-  ctx.fill();
-  ctx.strokeStyle = '#4f6478';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  const px = 174, pw = w - 368, py = dt + 14, ph = h - dt - 44, gs = pw / 6, r = Math.min(58, Math.floor(gs * 0.43));
+  box(c, px, py, pw, ph, 12, '#1f2936', '#52687d', 2);
+  drawSixPackDials(c, px + gs * 0.5, py + Math.min(76, ph * 0.42), r, gs, st, sortie);
 
-  // 6 giant backlit analog gauges across the bush-plane panel (sharp even at 256px!)
-  const r = Math.min(64, Math.floor((plateW - 210) / 12.6));
-  const rowY = plateY + Math.min(82, plateH * 0.44);
-  const gStartX = plateX + r + 24;
-  const gStep = r * 2 + 18;
+  const sx = w - 182, sy = dt + 20, sw = 166, act = st.bootActiveTimer > 0;
+  box(c, sx, sy, sw, 152, 10, act ? '#154d6e' : '#2d1c1e', act ? '#7ef2ff' : '#ff6b4a', 2.5);
+  c.beginPath(); c.arc(sx + 26, sy + 28, 11, 0, TAU); c.fillStyle = act ? '#69f0ff' : st.iceLoad > 0.25 ? '#ff4a3d' : '#ffaa3b'; c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  txt(c, 'DE-ICE BOOTS', sx + 46, sy + 25, `900 13px ${F}`, '#fff');
+  txt(c, act ? 'SHEDDING ON' : 'PRESS [B]', sx + 46, sy + 42, `800 11px ${M}`, '#ffd166');
+  box(c, sx + 14, sy + 58, sw - 28, 48, 7, act ? '#32c8f0' : '#d94826');
+  txt(c, `CYCLES ${st.deiceCyclesLeft}/${st.deiceCyclesMax}`, sx + sw * 0.5, sy + 80, `900 15px ${M}`, '#09131e', 'center');
+  txt(c, `RIME ${rnd(st.iceLoad * 100)}%`, sx + sw * 0.5, sy + 97, `900 12px ${M}`, '#09131e', 'center');
+  txt(c, `BOOT HLTH ${rnd(st.bootHealthPct)}%`, sx + sw * 0.5, sy + 132, `800 11px ${M}`, '#cde6f7', 'center');
 
-  drawAirspeedDial(ctx, gStartX, rowY, r, state);
-  drawAttitudeDial(ctx, gStartX + gStep, rowY, r, state);
-  drawAltimeterDial(ctx, gStartX + gStep * 2, rowY, r, state);
-  drawVsiDial(ctx, gStartX + gStep * 3, rowY, r, state);
-  drawHeadingDial(ctx, gStartX + gStep * 4, rowY, r, state, sortie);
-  drawIceFuelDial(ctx, gStartX + gStep * 5, rowY, r, state);
-
-  // Illuminated DE-ICE BOOTS Master Switch + Annunciator Lamp (far right of cockpit panel)
-  const swX = plateX + plateW - 166;
-  const swY = plateY + 14;
-  const swW = 150;
-  const swH = 112;
-  roundRect(ctx, swX, swY, swW, swH, 9);
-  ctx.fillStyle = state.bootActiveTimer > 0 ? '#164c6b' : '#2c1c1e';
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = state.bootActiveTimer > 0 ? '#7ef2ff' : '#ff6b4a';
-  ctx.stroke();
-
-  // Glowing warning lamp
-  ctx.beginPath();
-  ctx.arc(swX + 26, swY + 26, 11, 0, Math.PI * 2);
-  ctx.fillStyle = state.bootActiveTimer > 0 ? '#69f0ff' : state.iceLoad > 0.25 ? '#ff4a3d' : '#ffaa3b';
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = `900 13px ${FONT}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('DE-ICE BOOTS', swX + 44, swY + 24);
-  ctx.font = `800 11px ${MONO}`;
-  ctx.fillStyle = '#ffd166';
-  ctx.fillText(state.bootActiveTimer > 0 ? 'CYCLING ON' : 'PRESS [B]', swX + 44, swY + 40);
-
-  // Toggle lever graphic
-  roundRect(ctx, swX + 16, swY + 56, swW - 32, 42, 6);
-  ctx.fillStyle = state.bootActiveTimer > 0 ? '#32c8f0' : '#d94826';
-  ctx.fill();
-  ctx.textAlign = 'center';
-  ctx.font = `900 14px ${MONO}`;
-  ctx.fillStyle = '#09131e';
-  ctx.fillText(`CYCLES ${state.deiceCyclesLeft}/${state.deiceCyclesMax}`, swX + swW * 0.5, swY + 75);
-  ctx.font = `800 11px ${MONO}`;
-  ctx.fillText(`ICE ${Math.round(state.iceLoad * 100)}% · OAT ${atmo.tempC.toFixed(0)}°C`, swX + swW * 0.5, swY + 91);
-
-  // Left cockpit Throttle / Flaps Quadrant + Stall Margin Vertical Tape
-  const qx = 20;
-  const qy = dashTop + 26;
-  roundRect(ctx, qx, qy, 134, 152, 8);
-  ctx.fillStyle = 'rgba(14, 22, 33, 0.92)';
-  ctx.fill();
-  ctx.strokeStyle = '#ff6b4a';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.font = `900 12px ${FONT}`;
-  ctx.fillStyle = '#ffbe55';
-  ctx.fillText('STALL MARGIN', qx + 67, qy + 20);
-  const mgn = Math.round(state.stallMarginKt);
-  ctx.font = `900 32px ${MONO}`;
-  ctx.fillStyle = mgn < 10 ? '#ff594f' : '#7ef2c8';
-  ctx.fillText(`${mgn >= 0 ? '+' : ''}${mgn}`, qx + 67, qy + 56);
-  ctx.font = `800 11px ${MONO}`;
-  ctx.fillStyle = '#cde6f7';
-  ctx.fillText(`KT ABOVE VSTALL`, qx + 67, qy + 74);
-  ctx.fillStyle = '#ff8b7d';
-  ctx.fillText(`VSTALL ${Math.round(state.stallSpeedKt)} KT`, qx + 67, qy + 96);
-  ctx.fillStyle = '#ffd166';
-  ctx.fillText(`THR ${Math.round(state.throttle * 100)}% · FLP ${state.flaps * 15}°`, qx + 67, qy + 118);
-  ctx.fillStyle = state.buffet > 0.2 ? '#ff594f' : '#80c4e8';
-  ctx.fillText(state.buffet > 0.2 ? 'BUFFET ACTIVE!' : `BOOT ${Math.round(state.bootHealthPct)}%`, qx + 67, qy + 138);
-
-  // Articulated bush-plane Control Yoke at bottom center (rotates with roll & vibrates with buffet!)
-  const yokeX = w * 0.36;
-  const yokeY = h - 38 + state.controlElevator * 16 + (state.buffet > 0.1 ? Math.sin(performance.now() * 0.06) * state.buffet * 5 : 0);
-  ctx.save();
-  ctx.translate(yokeX, yokeY);
-  ctx.rotate(state.controlAileron * 0.42);
-  ctx.strokeStyle = '#11161d';
-  ctx.lineWidth = 18;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-76, -34);
-  ctx.quadraticCurveTo(-76, 10, 0, 10);
-  ctx.quadraticCurveTo(76, 10, 76, -34);
-  ctx.stroke();
-  ctx.strokeStyle = '#384654';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  // Leather glove grips
-  ctx.fillStyle = '#6e452b';
-  roundRect(ctx, -87, -42, 22, 42, 8); ctx.fill();
-  roundRect(ctx, 65, -42, 22, 42, 8); ctx.fill();
-  ctx.restore();
+  // Moving bush-plane control yoke with leather-gloved grips
+  const yy = h - 36 + st.controlElevator * 16 + (st.buffet > 0.1 ? Math.sin(performance.now() * 0.06) * st.buffet * 5 : 0);
+  c.save(); c.translate(w * 0.34, yy); c.rotate(st.controlAileron * 0.48);
+  c.strokeStyle = '#0e1319'; c.lineWidth = 20; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-88, -44); c.quadraticCurveTo(-88, 12, 0, 12); c.quadraticCurveTo(88, 12, 88, -44); c.stroke();
+  c.strokeStyle = '#3c4d5e'; c.lineWidth = 7; c.stroke();
+  box(c, -20, -4, 40, 24, 6, '#1a232e', '#6f879e'); box(c, -100, -56, 26, 48, 9, '#7a4b2c', '#452815', 2); box(c, 74, -56, 26, 48, 9, '#7a4b2c', '#452815', 2);
+  c.restore();
 }
 
-// ---- SHARED WARM-BACKLIT ANALOG DIALS (reused cleanly in Chase & Cockpit!) ----
+function drawSixPackDials(c, x0, y, r, step, st, sortie) {
+  const shell = (cx, title) => {
+    c.beginPath(); c.arc(cx, y, r, 0, TAU); c.fillStyle = '#111820'; c.fill();
+    c.lineWidth = Math.max(2.5, r * 0.08); c.strokeStyle = '#62788f'; c.stroke();
+    c.beginPath(); c.arc(cx, y, r * 0.9, 0, TAU); c.fillStyle = '#16222f'; c.fill();
+    if (title) txt(c, title, cx, y - r * 0.34, `900 ${Math.max(8, rnd(r * 0.22))}px ${F}`, '#ffb85c', 'center');
+  };
+  const ndl = (cx, len, ang, col = '#fff', lw = 2.4) => {
+    c.save(); c.translate(cx, y); c.rotate(ang); c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, len * 0.22); c.lineTo(0, -len); c.stroke();
+    c.beginPath(); c.arc(0, 0, Math.max(3, lw * 1.3), 0, TAU); c.fillStyle = '#d4dee8'; c.fill(); c.restore();
+  };
+  const fNum = `900 ${Math.max(8, rnd(r * 0.26))}px ${M}`;
 
-function drawDialShell(ctx, cx, cy, r, title) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#111820';
-  ctx.fill();
-  ctx.lineWidth = Math.max(2.5, r * 0.08);
-  ctx.strokeStyle = '#5f7388';
-  ctx.stroke();
+  // 1. Airspeed w/ dynamic sliding red Vstall arc + bug
+  let cx = x0; shell(cx, 'IAS KT');
+  const mKt = (kt) => ((cl(kt, 20, 160) - 20) / 140) * PI * 1.65 - PI * 0.825;
+  c.lineWidth = Math.max(4, r * 0.13);
+  c.beginPath(); c.strokeStyle = '#2ecc71'; c.arc(cx, y, r * 0.78, mKt(st.stallSpeedKt) - PI / 2, mKt(145) - PI / 2); c.stroke();
+  c.beginPath(); c.strokeStyle = '#ff473d'; c.arc(cx, y, r * 0.78, mKt(20) - PI / 2, mKt(st.stallSpeedKt) - PI / 2); c.stroke();
+  c.save(); c.translate(cx, y); c.rotate(mKt(st.stallSpeedKt)); c.fillStyle = '#ff473d';
+  c.beginPath(); c.moveTo(0, -r * 0.62); c.lineTo(-5, -r * 0.9); c.lineTo(5, -r * 0.9); c.closePath(); c.fill(); c.restore();
+  ndl(cx, r * 0.76, mKt(st.airspeedKt), '#fff', Math.max(2.2, r * 0.06));
+  txt(c, String(rnd(st.airspeedKt)), cx, y + r * 0.56, fNum, st.stallMarginKt < 10 ? '#ff6961' : '#fff', 'center');
 
-  // Warm backlit face rim
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2);
-  ctx.fillStyle = '#17222e';
-  ctx.fill();
+  // 2. Attitude Horizon
+  cx += step; shell(cx, '');
+  c.save(); c.beginPath(); c.arc(cx, y, r * 0.86, 0, TAU); c.clip(); c.translate(cx, y); c.rotate(-st.rollRad);
+  const py = cl(st.pitchRad * r * 1.4, -r * 0.6, r * 0.6);
+  c.fillStyle = '#24669c'; c.fillRect(-r * 1.5, -r * 1.5, r * 3, r * 1.5 + py);
+  c.fillStyle = '#594230'; c.fillRect(-r * 1.5, py, r * 3, r * 1.5);
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(-r, py); c.lineTo(r, py); c.stroke(); c.restore();
+  c.strokeStyle = '#ff9838'; c.lineWidth = Math.max(2.5, r * 0.08);
+  c.beginPath(); c.moveTo(cx - r * 0.48, y); c.lineTo(cx - r * 0.14, y); c.moveTo(cx + r * 0.14, y); c.lineTo(cx + r * 0.48, y); c.stroke();
 
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(8, Math.round(r * 0.22))}px ${FONT}`;
-  ctx.fillStyle = '#ffb85c';
-  ctx.fillText(title, cx, cy - r * 0.36);
-  ctx.restore();
-}
+  // 3. Altimeter
+  cx += step; shell(cx, 'ALT FT');
+  ndl(cx, r * 0.52, ((st.altFt % 10000) / 10000) * TAU, '#ffb85c', Math.max(2.6, r * 0.08));
+  ndl(cx, r * 0.78, ((st.altFt % 1000) / 1000) * TAU, '#fff', Math.max(2, r * 0.05));
+  txt(c, String(rnd(st.altFt)), cx, y + r * 0.56, fNum, '#7ae8ff', 'center');
 
-function drawNeedle(ctx, cx, cy, len, angleRad, color = '#ffffff', width = 2.6) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(angleRad);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, len * 0.22);
-  ctx.lineTo(0, -len);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, Math.max(3, width * 1.4), 0, Math.PI * 2);
-  ctx.fillStyle = '#d4dee8';
-  ctx.fill();
-  ctx.restore();
-}
+  // 4. VSI
+  cx += step; shell(cx, 'VSI');
+  const v = cl(st.vsiFpm, -2000, 2000);
+  ndl(cx, r * 0.74, -PI * 0.5 + (v / 2000) * PI * 0.78, v < -650 ? '#ff6459' : '#7ef2c8', Math.max(2.2, r * 0.06));
+  txt(c, (st.vsiFpm >= 0 ? '+' : '') + rnd(st.vsiFpm / 10) * 10, cx, y + r * 0.56, fNum, '#d7ecf7', 'center');
 
-function drawAirspeedDial(ctx, cx, cy, r, state) {
-  drawDialShell(ctx, cx, cy, r, 'IAS KT');
-  const mapKt = (kt) => ((Math.max(20, Math.min(160, kt)) - 20) / 140) * Math.PI * 1.65 - Math.PI * 0.825;
+  // 5. Heading + Cyan Guidance Bug
+  cx += step; shell(cx, 'HDG');
+  const brg = ((Math.atan2(sortie.destStrip.x - st.x, -(sortie.destStrip.z - st.z)) * 180) / PI + 360) % 360;
+  c.save(); c.translate(cx, y); c.rotate(((brg - st.headingDeg) * PI) / 180); c.fillStyle = '#5ee0ff';
+  c.beginPath(); c.moveTo(0, -r * 0.86); c.lineTo(-5, -r * 0.62); c.lineTo(5, -r * 0.62); c.closePath(); c.fill(); c.restore();
+  c.fillStyle = '#ff9838'; c.fillRect(cx - 1.5, y - r * 0.88, 3, r * 0.25);
+  txt(c, String(rnd(st.headingDeg) % 360).padStart(3, '0'), cx, y + r * 0.56, fNum, '#ffd166', 'center');
 
-  // Dynamic RED ICE-STALL ZONE expanding as Vstall rises!
-  const aMin = mapKt(20) - Math.PI / 2;
-  const aStall = mapKt(state.stallSpeedKt) - Math.PI / 2;
-  const aMax = mapKt(145) - Math.PI / 2;
-
-  ctx.lineWidth = Math.max(4, r * 0.13);
-  ctx.beginPath();
-  ctx.strokeStyle = '#2ecc71';
-  ctx.arc(cx, cy, r * 0.78, aStall, aMax);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.strokeStyle = '#ff473d';
-  ctx.arc(cx, cy, r * 0.78, aMin, aStall);
-  ctx.stroke();
-
-  // Moving red Vstall bug marker
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(mapKt(state.stallSpeedKt));
-  ctx.fillStyle = '#ff473d';
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.64);
-  ctx.lineTo(-4.5, -r * 0.9);
-  ctx.lineTo(4.5, -r * 0.9);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  drawNeedle(ctx, cx, cy, r * 0.76, mapKt(state.airspeedKt), '#ffffff', Math.max(2.2, r * 0.06));
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(9, Math.round(r * 0.27))}px ${MONO}`;
-  ctx.fillStyle = state.stallMarginKt < 10 ? '#ff6961' : '#ffffff';
-  ctx.fillText(String(Math.round(state.airspeedKt)), cx, cy + r * 0.56);
-}
-
-function drawAttitudeDial(ctx, cx, cy, r, state) {
-  drawDialShell(ctx, cx, cy, r, '');
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.translate(cx, cy);
-  ctx.rotate(-state.rollRad);
-  const py = Math.max(-r * 0.6, Math.min(r * 0.6, state.pitchRad * r * 1.4));
-  ctx.fillStyle = '#24669c';
-  ctx.fillRect(-r * 1.5, -r * 1.5, r * 3, r * 1.5 + py);
-  ctx.fillStyle = '#594230';
-  ctx.fillRect(-r * 1.5, py, r * 3, r * 1.5);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-r, py);
-  ctx.lineTo(r, py);
-  ctx.stroke();
-  ctx.restore();
-
-  // Fixed miniature orange aircraft reference bar
-  ctx.strokeStyle = '#ff9838';
-  ctx.lineWidth = Math.max(2.5, r * 0.08);
-  ctx.beginPath();
-  ctx.moveTo(cx - r * 0.48, cy);
-  ctx.lineTo(cx - r * 0.14, cy);
-  ctx.moveTo(cx + r * 0.14, cy);
-  ctx.lineTo(cx + r * 0.48, cy);
-  ctx.stroke();
-}
-
-function drawAltimeterDial(ctx, cx, cy, r, state) {
-  drawDialShell(ctx, cx, cy, r, 'ALT FT');
-  const a100 = ((state.altFt % 1000) / 1000) * Math.PI * 2;
-  const a1000 = ((state.altFt % 10000) / 10000) * Math.PI * 2;
-  drawNeedle(ctx, cx, cy, r * 0.52, a1000, '#ffb85c', Math.max(2.6, r * 0.08));
-  drawNeedle(ctx, cx, cy, r * 0.78, a100, '#ffffff', Math.max(2.0, r * 0.05));
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(8, Math.round(r * 0.24))}px ${MONO}`;
-  ctx.fillStyle = '#7ae8ff';
-  ctx.fillText(String(Math.round(state.altFt)), cx, cy + r * 0.56);
-}
-
-function drawVsiDial(ctx, cx, cy, r, state) {
-  drawDialShell(ctx, cx, cy, r, 'VSI');
-  const clamped = Math.max(-2000, Math.min(2000, state.vsiFpm));
-  const ang = -Math.PI * 0.5 + (clamped / 2000) * Math.PI * 0.78;
-  drawNeedle(ctx, cx, cy, r * 0.74, ang, clamped < -650 ? '#ff6459' : '#7ef2c8', Math.max(2.2, r * 0.06));
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(8, Math.round(r * 0.23))}px ${MONO}`;
-  ctx.fillStyle = '#d7ecf7';
-  const sign = state.vsiFpm >= 0 ? '+' : '';
-  ctx.fillText(sign + Math.round(state.vsiFpm / 10) * 10, cx, cy + r * 0.56);
-}
-
-function drawHeadingDial(ctx, cx, cy, r, state, sortie) {
-  drawDialShell(ctx, cx, cy, r, 'HDG');
-  const destBrg = ((Math.atan2(sortie.destStrip.x - state.x, -(sortie.destStrip.z - state.z)) * 180) / Math.PI + 360) % 360;
-  const relRad = ((destBrg - state.headingDeg) * Math.PI) / 180;
-
-  // Cyan destination heading bug on compass rim
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(relRad);
-  ctx.fillStyle = '#5ee0ff';
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.86);
-  ctx.lineTo(-5, -r * 0.62);
-  ctx.lineTo(5, -r * 0.62);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Lubber line + numeric heading
-  ctx.fillStyle = '#ff9838';
-  ctx.fillRect(cx - 1.5, cy - r * 0.88, 3, r * 0.25);
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(9, Math.round(r * 0.28))}px ${MONO}`;
-  ctx.fillStyle = '#ffd166';
-  ctx.fillText(String(Math.round(state.headingDeg) % 360).padStart(3, '0'), cx, cy + r * 0.56);
-}
-
-function drawIceFuelDial(ctx, cx, cy, r, state) {
-  drawDialShell(ctx, cx, cy, r, 'ICE/FL');
-  const iceFrac = Math.max(0, Math.min(1, state.iceLoad));
-  const fuelFrac = Math.max(0, Math.min(1, state.fuelKg / Math.max(1, state.startFuelKg)));
-
-  // Left cyan-red Ice arc
-  ctx.lineWidth = Math.max(4, r * 0.14);
-  ctx.beginPath();
-  ctx.strokeStyle = iceFrac > 0.5 ? '#ff5247' : '#5ee0ff';
-  ctx.arc(cx, cy, r * 0.72, Math.PI * 0.72, Math.PI * (0.72 + iceFrac * 0.56));
-  ctx.stroke();
-
-  // Right amber Fuel arc
-  ctx.beginPath();
-  ctx.strokeStyle = fuelFrac < 0.2 ? '#ff5247' : '#ffbe4f';
-  ctx.arc(cx, cy, r * 0.72, Math.PI * 0.28 - fuelFrac * Math.PI * 0.56, Math.PI * 0.28);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(8, Math.round(r * 0.24))}px ${MONO}`;
-  ctx.fillStyle = '#7ae8ff';
-  ctx.fillText(`${Math.round(iceFrac * 100)}%`, cx, cy + 4);
-  ctx.fillStyle = '#ffcf6e';
-  ctx.fillText(`${Math.round(state.fuelKg)}K`, cx, cy + r * 0.56);
+  // 6. Ice & Fuel Dual Arc
+  cx += step; shell(cx, 'ICE/FL');
+  const ice = cl(st.iceLoad, 0, 1), fl = cl(st.fuelKg / Math.max(1, st.startFuelKg), 0, 1);
+  c.lineWidth = Math.max(4, r * 0.14);
+  c.beginPath(); c.strokeStyle = ice > 0.5 ? '#ff5247' : '#5ee0ff'; c.arc(cx, y, r * 0.72, PI * 0.72, PI * (0.72 + ice * 0.56)); c.stroke();
+  c.beginPath(); c.strokeStyle = fl < 0.2 ? '#ff5247' : '#ffbe4f'; c.arc(cx, y, r * 0.72, PI * 0.28 - fl * PI * 0.56, PI * 0.28); c.stroke();
+  txt(c, `${rnd(ice * 100)}%`, cx, y + 4, fNum, '#7ae8ff', 'center');
+  txt(c, `${rnd(st.fuelKg)}K`, cx, y + r * 0.56, fNum, '#ffcf6e', 'center');
 }

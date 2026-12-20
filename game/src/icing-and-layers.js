@@ -1,444 +1,128 @@
 // Atmospheric temperature layers, structural wing icing physics, pneumatic de-ice boot cycles,
 // and real-time escape dilemma solver (Descend to Warm Air vs Climb Through Tops vs Divert).
 
+const mkF = (id, name, short, summary, icingBaseFt, icingTopFt, warmLowMaxFt, warmAloftMinFt, surfaceTempC, icingPeakTempC, aloftTempC, moisturePeak, accretionMult, windKt, windDirDeg, gustKt, turbulencePeak, visibilityM, skyTopHex, skyMidHex, skyHorizonHex, fogHex, sunColorHex, sunElevDeg, sunAzimDeg, snowDensity, auroraStrength, darkFactor) =>
+  ({ id, name, short, summary, icingBaseFt, icingTopFt, warmLowMaxFt, warmAloftMinFt, surfaceTempC, icingPeakTempC, aloftTempC, moisturePeak, accretionMult, windKt, windDirDeg, gustKt, turbulencePeak, visibilityM, skyTopHex, skyMidHex, skyHorizonHex, fogHex, sunColorHex, sunElevDeg, sunAzimDeg, snowDensity, auroraStrength, darkFactor });
+
 export const WEATHER_FRONTS = [
-  {
-    id: 'inversion',
-    name: 'Warm-Front Inversion',
-    short: 'WARM ALOFT',
-    summary: 'Freezing cloud shelf trapped over cold fjord; +3°C melting layer sits above 2,850 ft.',
-    icingBaseFt: 1150,
-    icingTopFt: 2650,
-    warmLowMaxFt: 850,
-    warmAloftMinFt: 2850,
-    surfaceTempC: 1.8,
-    icingPeakTempC: -5.5,
-    aloftTempC: 3.4,
-    moisturePeak: 0.92,
-    accretionMult: 1.05,
-    windKt: 14,
-    windDirDeg: 245,
-    gustKt: 4,
-    turbulencePeak: 0.45,
-    visibilityM: 7200,
-    skyTopHex: '#182b47',
-    skyMidHex: '#4f6d8a',
-    skyHorizonHex: '#e2a36b',
-    fogHex: '#7d92a8',
-    sunColorHex: '#ffd29d',
-    sunElevDeg: 14,
-    sunAzimDeg: 58,
-    snowDensity: 0.45,
-    auroraStrength: 0.0,
-    darkFactor: 0.15,
-  },
-  {
-    id: 'drizzle',
-    name: 'Freezing Drizzle',
-    short: 'FAST ACCRETION',
-    summary: 'Supercooled coastal drizzle from 550 to 2,350 ft; rapid rime build, warm valley melt near sea.',
-    icingBaseFt: 550,
-    icingTopFt: 2350,
-    warmLowMaxFt: 420,
-    warmAloftMinFt: 9999,
-    surfaceTempC: 2.4,
-    icingPeakTempC: -3.2,
-    aloftTempC: -9.0,
-    moisturePeak: 1.0,
-    accretionMult: 1.38,
-    windKt: 18,
-    windDirDeg: 290,
-    gustKt: 6,
-    turbulencePeak: 0.55,
-    visibilityM: 4800,
-    skyTopHex: '#202d3b',
-    skyMidHex: '#526273',
-    skyHorizonHex: '#8d9ba8',
-    fogHex: '#6c7c8c',
-    sunColorHex: '#c9d7e6',
-    sunElevDeg: 22,
-    sunAzimDeg: 120,
-    snowDensity: 0.8,
-    auroraStrength: 0.0,
-    darkFactor: 0.3,
-  },
-  {
-    id: 'coldsnap',
-    name: 'Cold Snap Clear',
-    short: 'AURORA FROST',
-    summary: 'Sub-zero arctic twilight with aurora overhead; thin dense coastal cloud shelf 1,250–2,050 ft.',
-    icingBaseFt: 1250,
-    icingTopFt: 2050,
-    warmLowMaxFt: 220,
-    warmAloftMinFt: 9999,
-    surfaceTempC: -1.5,
-    icingPeakTempC: -7.8,
-    aloftTempC: -14.0,
-    moisturePeak: 0.78,
-    accretionMult: 0.85,
-    windKt: 10,
-    windDirDeg: 35,
-    gustKt: 3,
-    turbulencePeak: 0.28,
-    visibilityM: 11000,
-    skyTopHex: '#071326',
-    skyMidHex: '#183659',
-    skyHorizonHex: '#5a8ab0',
-    fogHex: '#274766',
-    sunColorHex: '#a8d8ff',
-    sunElevDeg: 8,
-    sunAzimDeg: 315,
-    snowDensity: 0.25,
-    auroraStrength: 0.92,
-    darkFactor: 0.52,
-  },
-  {
-    id: 'storm',
-    name: 'Storm Relief Front',
-    short: 'CROSSWIND GALE',
-    summary: 'Heavy storm squalls, 28 kt crosswind shear, severe cloud turbulence 850–2,750 ft, warm sea layer.',
-    icingBaseFt: 850,
-    icingTopFt: 2750,
-    warmLowMaxFt: 650,
-    warmAloftMinFt: 9999,
-    surfaceTempC: 2.1,
-    icingPeakTempC: -6.0,
-    aloftTempC: -12.5,
-    moisturePeak: 0.98,
-    accretionMult: 1.24,
-    windKt: 28,
-    windDirDeg: 215,
-    gustKt: 11,
-    turbulencePeak: 0.92,
-    visibilityM: 4200,
-    skyTopHex: '#0d1626',
-    skyMidHex: '#2c3d54',
-    skyHorizonHex: '#6c7c8e',
-    fogHex: '#3c4d61',
-    sunColorHex: '#d6dce6',
-    sunElevDeg: 11,
-    sunAzimDeg: 210,
-    snowDensity: 1.0,
-    auroraStrength: 0.15,
-    darkFactor: 0.48,
-  },
+  mkF('inversion', 'Warm-Front Inversion', 'WARM ALOFT', 'Freezing cloud shelf over fjord; +3°C melting layer sits above 2,850 ft.', 1150, 2650, 850, 2850, 1.8, -5.5, 3.4, 0.92, 1.05, 14, 245, 4, 0.45, 7600, '#183052', '#527599', '#eab074', '#8da4ba', '#ffd8a8', 15, 58, 0.42, 0, 0.12),
+  mkF('drizzle', 'Freezing Drizzle', 'FAST ACCRETION', 'Supercooled coastal drizzle 550–2,350 ft; rapid rime build, warm melt near sea.', 550, 2350, 420, 9999, 2.4, -3.2, -9.0, 1.0, 1.38, 18, 290, 6, 0.55, 5200, '#243547', '#586c80', '#9aaab8', '#768899', '#d4e2f0', 22, 120, 0.78, 0, 0.26),
+  mkF('coldsnap', 'Cold Snap Clear', 'AURORA FROST', 'Sub-zero arctic twilight with aurora overhead; thin dense shelf 1,250–2,050 ft.', 1250, 2050, 220, 9999, -1.5, -7.8, -14.0, 0.78, 0.85, 10, 35, 3, 0.28, 11500, '#0a1930', '#1f4169', '#6696bd', '#2f5375', '#b4e0ff', 9, 315, 0.24, 0.92, 0.44),
+  mkF('storm', 'Storm Relief Front', 'CROSSWIND GALE', 'Heavy snow squalls, 28 kt crosswind shear, severe cloud turbulence 850–2,750 ft.', 850, 2750, 650, 9999, 2.1, -6.0, -12.5, 0.98, 1.24, 28, 215, 11, 0.92, 5200, '#122138', '#354b66', '#8294a8', '#4b5f75', '#dce4f0', 12, 210, 1.0, 0.18, 0.36),
 ];
 
-export function getWeatherFront(frontId) {
-  return WEATHER_FRONTS.find((f) => f.id === frontId) || WEATHER_FRONTS[0];
-}
+export const getWeatherFront = (id) => WEATHER_FRONTS.find((f) => f.id === id) || WEATHER_FRONTS[0];
+export const isSurfaceCompatible = (af, surface) => af.surfaces.includes(surface);
+const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function sampleAtmosphereLayer(altFt, front, worldX = 0, worldZ = 0, timeSec = 0) {
+export function sampleAtmosphereLayer(altFt, front, wx = 0, wz = 0, t = 0) {
   const f = typeof front === 'string' ? getWeatherFront(front) : front;
-  // Subtle spatial cloud-top undulation across the fjord (+/- 110 ft)
-  const wave = Math.sin(worldX * 0.00045 + worldZ * 0.00032) * 85 + Math.cos(worldZ * 0.0006) * 35;
-  const base = f.icingBaseFt + wave;
-  const top = f.icingTopFt + wave;
-  const mid = (base + top) * 0.5;
-  const halfSpan = Math.max(200, (top - base) * 0.5);
+  const wv = Math.sin(wx * 0.00045 + wz * 0.00032) * 85 + Math.cos(wz * 0.0006) * 35;
+  const base = f.icingBaseFt + wv, top = f.icingTopFt + wv, mid = (base + top) * 0.5, hs = Math.max(200, (top - base) * 0.5);
+  const wTop = Math.min(base - 80, f.warmLowMaxFt);
 
-  // Piecewise vertical temperature profile aligned with warmLowMaxFt & warmAloftMinFt
   let tempC;
-  const warmTop = Math.min(base - 80, f.warmLowMaxFt);
-  if (f.surfaceTempC >= 0.4 && altFt <= warmTop) {
-    const t = Math.max(0, Math.min(1, altFt / Math.max(1, warmTop)));
-    tempC = f.surfaceTempC + (0.6 - f.surfaceTempC) * t;
-  } else if (altFt <= base) {
-    const startAlt = f.surfaceTempC >= 0.4 ? warmTop : 0;
-    const startTemp = f.surfaceTempC >= 0.4 ? 0.6 : f.surfaceTempC;
-    const t = Math.max(0, Math.min(1, (altFt - startAlt) / Math.max(1, base - startAlt)));
-    tempC = startTemp + (f.icingPeakTempC * 0.45 - startTemp) * t;
+  if (f.surfaceTempC >= 0.4 && altFt <= wTop) tempC = f.surfaceTempC + (0.6 - f.surfaceTempC) * cl(altFt / Math.max(1, wTop), 0, 1);
+  else if (altFt <= base) {
+    const sA = f.surfaceTempC >= 0.4 ? wTop : 0, sT = f.surfaceTempC >= 0.4 ? 0.6 : f.surfaceTempC;
+    tempC = sT + (f.icingPeakTempC * 0.45 - sT) * cl((altFt - sA) / Math.max(1, base - sA), 0, 1);
   } else if (altFt <= top) {
-    const u = (altFt - base) / Math.max(1, top - base);
-    const belly = Math.sin(u * Math.PI);
-    const edgeStart = f.icingPeakTempC * 0.45;
-    const edgeEnd = f.warmAloftMinFt < 5000 ? 0.5 : f.icingPeakTempC * 0.85;
-    tempC = edgeStart + (edgeEnd - edgeStart) * u + (f.icingPeakTempC - edgeStart) * 0.55 * belly;
-  } else {
-    const above = (altFt - top) / 1400;
-    if (f.warmAloftMinFt < 5000) {
-      const invRise = Math.min(1, (altFt - top) / Math.max(120, f.warmAloftMinFt - top));
-      const highCool = Math.max(0, (altFt - 4400) / 1000) * 1.9;
-      tempC = 0.5 + (f.aloftTempC - 0.5) * invRise - highCool;
-    } else {
-      tempC = f.icingPeakTempC * 0.85 + (f.aloftTempC - f.icingPeakTempC * 0.85) * Math.min(1, above);
-    }
-  }
+    const u = (altFt - base) / Math.max(1, top - base), e0 = f.icingPeakTempC * 0.45, e1 = f.warmAloftMinFt < 5000 ? 0.5 : f.icingPeakTempC * 0.85;
+    tempC = e0 + (e1 - e0) * u + (f.icingPeakTempC - e0) * 0.55 * Math.sin(u * Math.PI);
+  } else if (f.warmAloftMinFt < 5000) {
+    tempC = 0.5 + (f.aloftTempC - 0.5) * Math.min(1, (altFt - top) / Math.max(120, f.warmAloftMinFt - top)) - Math.max(0, (altFt - 4400) / 1000) * 1.9;
+  } else tempC = f.icingPeakTempC * 0.85 + (f.aloftTempC - f.icingPeakTempC * 0.85) * Math.min(1, (altFt - top) / 1400);
 
-  // Visible liquid water content concentrated inside cloud band
-  const distFromMid = Math.abs(altFt - mid);
-  let moisture = 0.04;
-  if (distFromMid < halfSpan * 1.18) {
-    const n = 1 - distFromMid / (halfSpan * 1.18);
-    moisture = Math.min(1, f.moisturePeak * Math.pow(n, 0.55));
-  } else if (f.id === 'drizzle' && altFt < base) {
-    moisture = 0.48;
-  }
+  const dm = Math.abs(altFt - mid);
+  const moisture = dm < hs * 1.18 ? Math.min(1, f.moisturePeak * Math.pow(1 - dm / (hs * 1.18), 0.55)) : (f.id === 'drizzle' && altFt < base ? 0.48 : 0.04);
+  const layer = tempC >= 0.4 ? 'WARM' : (tempC <= 0.2 && tempC >= -12.5 && moisture >= 0.28) ? 'ICING' : 'CLEAR';
+  const accretionRate = layer === 'ICING' ? 0.024 * f.accretionMult * moisture * (0.45 + 0.55 * Math.exp(-Math.pow((tempC + 4.5) / 5.2, 2))) : 0;
+  const meltRate = layer !== 'ICING' ? (tempC > 0.3 ? 0.028 * Math.min(2.4, 0.55 + (tempC - 0.2) * 0.45) : layer === 'CLEAR' ? 0.0022 : 0) : 0;
 
-  // Classify layer for HUD strip and Ice Patrol reporting
-  let layer = 'CLEAR';
-  if (tempC >= 0.4) {
-    layer = 'WARM';
-  } else if (tempC <= 0.2 && tempC >= -12.5 && moisture >= 0.28) {
-    layer = 'ICING';
-  }
-
-  // Real rime accretion peak near -4C in high visible moisture (builds urgency over 15-35s in cloud)
-  let accretionRate = 0;
-  let meltRate = 0;
-  if (layer === 'ICING') {
-    const tempEfficiency = Math.exp(-Math.pow((tempC + 4.5) / 5.2, 2));
-    accretionRate = 0.024 * f.accretionMult * moisture * (0.45 + 0.55 * tempEfficiency);
-  } else if (tempC > 0.3) {
-    // Warm air melts rime briskly enough to reward descending or climbing into an inversion
-    meltRate = 0.028 * Math.min(2.4, 0.55 + (tempC - 0.2) * 0.45);
-  } else if (layer === 'CLEAR') {
-    // Dry cold clear air stops build and sublimates very slowly
-    meltRate = 0.0022;
-  }
-
-  // Wind & gusts strengthen with altitude and in storm fronts
-  const altWindFactor = 1 + Math.min(0.6, altFt / 4500);
-  const gustWave = Math.sin(timeSec * 0.73 + worldX * 0.001) * 0.6 + Math.sin(timeSec * 1.91) * 0.4;
-  const windKt = Math.max(0, f.windKt * altWindFactor + f.gustKt * gustWave);
-  const windRad = ((f.windDirDeg + 180) * Math.PI) / 180; // direction wind blows toward
-  const windMs = windKt * 0.51444;
-  const windX = Math.sin(windRad) * windMs;
-  const windZ = -Math.cos(windRad) * windMs;
-
-  const inCloud = moisture > 0.32;
-  const turbulence = f.turbulencePeak * (inCloud ? 1.0 : 0.28) * (0.75 + 0.25 * Math.abs(gustWave));
-
+  const gust = Math.sin(t * 0.73 + wx * 0.001) * 0.6 + Math.sin(t * 1.91) * 0.4;
+  const windKt = Math.max(0, f.windKt * (1 + Math.min(0.6, altFt / 4500)) + f.gustKt * gust);
+  const wR = ((f.windDirDeg + 180) * Math.PI) / 180, wMs = windKt * 0.51444, inCloud = moisture > 0.32;
   return {
-    altFt,
-    tempC,
-    moisture,
-    layer,
-    inCloud,
-    accretionRate,
-    meltRate,
-    turbulence,
-    windKt,
-    windDirDeg: f.windDirDeg,
-    windX,
-    windZ,
-    cloudBaseFt: base,
-    cloudTopFt: top,
-    warmAloftFt: f.warmAloftMinFt < 5000 ? f.warmAloftMinFt : null,
+    altFt, tempC, moisture, layer, inCloud, accretionRate, meltRate,
+    turbulence: f.turbulencePeak * (inCloud ? 1 : 0.28) * (0.75 + 0.25 * Math.abs(gust)),
+    windKt, windDirDeg: f.windDirDeg, windX: Math.sin(wR) * wMs, windZ: -Math.cos(wR) * wMs,
+    cloudBaseFt: base, cloudTopFt: top, warmAloftFt: f.warmAloftMinFt < 5000 ? f.warmAloftMinFt : null,
   };
 }
 
 export function getIcingAerodynamicEffects(iceLoad, baseStallKt, weightRatio = 1, gLoad = 1) {
-  const clampedIce = Math.max(0, Math.min(1, iceLoad));
-  const weightFactor = Math.sqrt(Math.max(0.75, weightRatio));
-  const loadFactor = Math.sqrt(Math.max(1.0, Math.min(3.5, gLoad)));
-  const cleanStallKt = baseStallKt * weightFactor;
-  const stallSpeedKt = cleanStallKt * loadFactor * (1 + 0.56 * clampedIce);
-  const levelStallKt = cleanStallKt * (1 + 0.56 * clampedIce);
+  const ice = cl(iceLoad, 0, 1), cleanStallKt = baseStallKt * Math.sqrt(Math.max(0.75, weightRatio)), levelStallKt = cleanStallKt * (1 + 0.56 * ice);
   return {
-    iceLoad: clampedIce,
-    cleanStallKt,
-    levelStallKt,
-    stallSpeedKt,
-    dragMultiplier: 1 + 1.05 * clampedIce,
-    liftMultiplier: 1 - 0.36 * clampedIce,
-    controlAuthority: 1 - 0.46 * clampedIce,
-    asymmetricRollTorque: clampedIce > 0.18 ? (clampedIce - 0.18) * 0.24 : 0,
+    iceLoad: ice, cleanStallKt, levelStallKt, stallSpeedKt: levelStallKt * Math.sqrt(cl(gLoad, 1, 3.5)),
+    dragMultiplier: 1 + 1.05 * ice, liftMultiplier: 1 - 0.36 * ice, controlAuthority: 1 - 0.46 * ice,
+    asymmetricRollTorque: ice > 0.18 ? (ice - 0.18) * 0.24 : 0,
   };
 }
 
-export function triggerDeiceCycle(state, airframe) {
-  if (state.bootActiveTimer > 0) {
-    return { activated: false, reason: 'BOOTS CYCLING', shedAmount: 0 };
-  }
-  if (state.deiceCyclesLeft <= 0 || state.deiceFluidL <= 0.1) {
-    return { activated: false, reason: 'DE-ICE DEPLETED', shedAmount: 0 };
-  }
-
-  state.deiceCyclesLeft = Math.max(0, state.deiceCyclesLeft - 1);
-  const fluidCost = airframe.deiceType === 'alcohol' ? 4.5 : 2.0;
-  state.deiceFluidL = Math.max(0, state.deiceFluidL - fluidCost);
-  state.bootActiveTimer = 5.4; // Pneumatic boot inflation ~5.4 s
-  state.bootsUsedCount = (state.bootsUsedCount || 0) + 1;
-
-  // Boot health degrades slightly each cycle; timing matters (too early wastes, too late bridges)
-  const healthFactor = 0.45 + 0.55 * (state.bootHealthPct / 100);
-  let timingQuality = 'OPTIMAL SHED';
-  let shedFraction = 0.68;
-  if (state.iceLoad < 0.16) {
-    timingQuality = 'EARLY CYCLE · LOW YIELD';
-    shedFraction = 0.35;
-  } else if (state.iceLoad > 0.78) {
-    timingQuality = 'ICE BRIDGING · PARTIAL SHED';
-    shedFraction = 0.38;
-  } else if (state.iceLoad > 0.58) {
-    timingQuality = 'HEAVY CRACK · RESIDUAL REMAINS';
-    shedFraction = 0.56;
-  }
-
-  // Residual rime always remains — boots buy time, never immunity
-  const residualFloor = 0.08 + (1 - healthFactor) * 0.09;
-  const removable = Math.max(0, state.iceLoad - residualFloor);
-  const shedAmount = removable * shedFraction * healthFactor;
-
-  state.pendingShedTotal = shedAmount;
-  state.pendingShedRemaining = shedAmount;
-  state.lastBootMessage = timingQuality;
-  state.bootHealthPct = Math.max(25, state.bootHealthPct - (airframe.deiceType === 'boots' ? 4.5 : 2.5));
-  state.shedBurstPending = Math.max(10, Math.round(shedAmount * 65));
-
-  return { activated: true, reason: timingQuality, shedAmount };
+export function triggerDeiceCycle(st, af) {
+  if (st.bootActiveTimer > 0) return { activated: false, reason: 'BOOTS CYCLING', shedAmount: 0 };
+  if (st.deiceCyclesLeft <= 0 || st.deiceFluidL <= 0.1) return { activated: false, reason: 'DE-ICE DEPLETED', shedAmount: 0 };
+  st.deiceCyclesLeft = Math.max(0, st.deiceCyclesLeft - 1);
+  st.deiceFluidL = Math.max(0, st.deiceFluidL - (af.deiceType === 'alcohol' ? 4.5 : 2.0));
+  st.bootActiveTimer = 5.4; st.bootsUsedCount = (st.bootsUsedCount || 0) + 1;
+  const h = 0.45 + 0.55 * (st.bootHealthPct / 100);
+  const [reason, frac] = st.iceLoad < 0.16 ? ['EARLY CYCLE · LOW YIELD', 0.35] : st.iceLoad > 0.78 ? ['ICE BRIDGING · PARTIAL SHED', 0.38] : st.iceLoad > 0.58 ? ['HEAVY CRACK · RESIDUAL REMAINS', 0.56] : ['OPTIMAL SHED', 0.68];
+  const shed = Math.max(0, st.iceLoad - (0.08 + (1 - h) * 0.09)) * frac * h;
+  st.pendingShedTotal = st.pendingShedRemaining = shed; st.lastBootMessage = reason;
+  st.bootHealthPct = Math.max(25, st.bootHealthPct - (af.deiceType === 'boots' ? 4.5 : 2.5));
+  st.shedBurstPending = Math.max(12, Math.round(shed * 68));
+  return { activated: true, reason, shedAmount: shed };
 }
 
-export function stepWingIcing(state, atmo, airframe, dt) {
-  // Record atmospheric layers crossed (used by Ice Patrol & debrief report)
-  if (!state.layersCrossed) state.layersCrossed = { WARM: false, ICING: false, CLEAR: false };
-  state.layersCrossed[atmo.layer] = true;
-
-  // Active de-ice boot inflation cracks & sheds ice over the first 2.6 s of the cycle
-  if (state.bootActiveTimer > 0) {
-    state.bootActiveTimer = Math.max(0, state.bootActiveTimer - dt);
-    if (state.pendingShedRemaining > 0 && state.bootActiveTimer > 2.4) {
-      const rate = state.pendingShedTotal / 2.6;
-      const chunk = Math.min(state.pendingShedRemaining, rate * dt);
-      state.iceLoad = Math.max(0, state.iceLoad - chunk);
-      state.pendingShedRemaining -= chunk;
+export function stepWingIcing(st, atmo, _af, dt) {
+  if (!st.layersCrossed) st.layersCrossed = { WARM: false, ICING: false, CLEAR: false };
+  st.layersCrossed[atmo.layer] = true;
+  if (st.bootActiveTimer > 0) {
+    st.bootActiveTimer = Math.max(0, st.bootActiveTimer - dt);
+    if (st.pendingShedRemaining > 0 && st.bootActiveTimer > 2.4) {
+      const ch = Math.min(st.pendingShedRemaining, (st.pendingShedTotal / 2.6) * dt);
+      st.iceLoad = Math.max(0, st.iceLoad - ch); st.pendingShedRemaining -= ch;
     }
   }
-
-  // Accretion vs melting (only accretes noticeably above 35 kt airflow)
-  const airspeedFactor = Math.max(0.25, Math.min(1.45, state.airspeedKt / 95));
-  const antiIceReduction = state.bootActiveTimer > 0 ? 0.25 : 1.0;
-  if (atmo.accretionRate > 0 && !state.onGround) {
-    state.iceLoad = Math.min(1.0, state.iceLoad + atmo.accretionRate * airspeedFactor * antiIceReduction * dt);
-    state.timeInIcingSec = (state.timeInIcingSec || 0) + dt;
-  } else if (atmo.meltRate > 0) {
-    state.iceLoad = Math.max(0, state.iceLoad - atmo.meltRate * dt);
-  }
-
-  // Windshield frost tracks ice load + cold OAT, clears in warm air or with boot cycle
-  const targetFrost =
-    atmo.tempC > 1.0
-      ? Math.max(0, state.iceLoad * 0.4)
-      : Math.min(1, state.iceLoad * 1.15 + (atmo.inCloud ? 0.14 : 0));
-  const frostRate = targetFrost > state.windshieldFrost ? 0.18 : 0.25;
-  state.windshieldFrost += (targetFrost - state.windshieldFrost) * Math.min(1, dt * frostRate * 2.5);
-
-  state.peakIceLoad = Math.max(state.peakIceLoad || 0, state.iceLoad);
-  state.oatC = atmo.tempC;
-  state.currentLayer = atmo.layer;
+  if (atmo.accretionRate > 0 && !st.onGround) {
+    st.iceLoad = Math.min(1, st.iceLoad + atmo.accretionRate * cl(st.airspeedKt / 95, 0.25, 1.45) * (st.bootActiveTimer > 0 ? 0.25 : 1) * dt);
+    st.timeInIcingSec = (st.timeInIcingSec || 0) + dt;
+  } else if (atmo.meltRate > 0) st.iceLoad = Math.max(0, st.iceLoad - atmo.meltRate * dt);
+  const tf = atmo.tempC > 1 ? Math.max(0, st.iceLoad * 0.4) : Math.min(1, st.iceLoad * 1.15 + (atmo.inCloud ? 0.14 : 0));
+  st.windshieldFrost += (tf - st.windshieldFrost) * Math.min(1, dt * (tf > st.windshieldFrost ? 0.45 : 0.62));
+  st.peakIceLoad = Math.max(st.peakIceLoad || 0, st.iceLoad); st.oatC = atmo.tempC; st.currentLayer = atmo.layer;
 }
 
-export function computeIcingDilemma(state, sortie, strips, terrainHeightFn, atmo) {
-  const front = sortie.front;
-  const airframe = sortie.airframe;
-  const altFt = state.altFt;
-  const speedKt = Math.max(40, state.airspeedKt);
-  const weightRatio = state.grossWeightKg / airframe.maxGrossKg;
-  const aero = getIcingAerodynamicEffects(state.iceLoad, airframe.stallKt, weightRatio, 1.0);
-  const stallMarginKt = speedKt - aero.levelStallKt;
-  const fuelBurnKgPerMin = Math.max(0.6, airframe.fuelBurnKgMin * (0.65 + 0.55 * state.throttle) * aero.dragMultiplier);
+export function computeIcingDilemma(st, sortie, strips, terrainFn) {
+  const f = sortie.front, af = sortie.airframe, spd = Math.max(40, st.airspeedKt), wR = st.grossWeightKg / af.maxGrossKg;
+  const aero = getIcingAerodynamicEffects(st.iceLoad, af.stallKt, wR, 1), mgn = spd - aero.levelStallKt;
+  const burn = Math.max(0.6, af.fuelBurnKgMin * (0.65 + 0.55 * st.throttle) * aero.dragMultiplier), hR = (st.headingDeg * Math.PI) / 180;
+  const maxG = Math.max(terrainFn(st.x, st.z), terrainFn(st.x + Math.sin(hR) * 950, st.z - Math.cos(hR) * 950)) * 3.28084;
 
-  // Sample terrain under aircraft + 900m ahead along heading to get true clearance
-  const hdgRad = (state.headingDeg * Math.PI) / 180;
-  const groundHereFt = terrainHeightFn(state.x, state.z) * 3.28084;
-  const groundAheadFt = terrainHeightFn(state.x + Math.sin(hdgRad) * 950, state.z - Math.cos(hdgRad) * 950) * 3.28084;
-  const maxGroundFt = Math.max(groundHereFt, groundAheadFt);
+  const wB = f.surfaceTempC >= 0.4, dFt = Math.round(wB ? Math.max(350, f.warmLowMaxFt - 80) : Math.max(450, f.icingBaseFt - 280));
+  const clr = Math.round(dFt - maxG), dFl = Math.round((Math.max(0, st.altFt - dFt) / 700) * burn * 0.72);
+  const dRisk = !wB ? 'COLD POOL · NO MELT' : clr < 260 ? `TERRAIN RISK (${clr} FT)` : `+${clr} FT TERRAIN CLR`;
 
-  // Option 1: DESCEND TO WARM AIR
-  const hasWarmBelow = front.surfaceTempC >= 0.4;
-  const descTargetFt = hasWarmBelow ? Math.max(350, front.warmLowMaxFt - 80) : Math.max(450, front.icingBaseFt - 280);
-  const descTerrainClrFt = Math.round(descTargetFt - maxGroundFt);
-  const descDeltaFt = Math.max(0, altFt - descTargetFt);
-  const descMinutes = descDeltaFt / 700;
-  const descFuelKg = Math.round(descMinutes * fuelBurnKgPerMin * 0.72);
-  const descRisk =
-    !hasWarmBelow
-      ? 'COLD POOL BELOW · NO MELT'
-      : descTerrainClrFt < 260
-        ? `TERRAIN RISK (${descTerrainClrFt} FT)`
-        : `+${descTerrainClrFt} FT TERRAIN CLR`;
+  const inv = f.warmAloftMinFt < 5000, cFt = Math.round(inv ? f.warmAloftMinFt + 150 : f.icingTopFt + 280);
+  const nCl = Math.round(af.climbFpm * (1 - 0.52 * st.iceLoad) * (1.08 - 0.22 * wR) - 70);
+  const cOk = nCl >= 140 && mgn >= 6 && (Math.max(0, cFt - st.altFt) / nCl) * burn * 1.28 < st.fuelKg * 0.75;
 
-  // Option 2: CLIMB THROUGH THE TOPS
-  const hasInversion = front.warmAloftMinFt < 5000;
-  const climbTargetFt = hasInversion ? front.warmAloftMinFt + 150 : front.icingTopFt + 280;
-  const climbDeltaFt = Math.max(0, climbTargetFt - altFt);
-  const netClimbFpm = Math.round(
-    airframe.climbFpm * (1 - 0.52 * state.iceLoad) * (1.08 - 0.22 * weightRatio) - 70
-  );
-  const climbMinutes = netClimbFpm > 60 ? climbDeltaFt / netClimbFpm : 99;
-  const climbFuelKg = netClimbFpm > 60 ? Math.round(climbMinutes * fuelBurnKgPerMin * 1.28) : 99;
-  const climbViable = netClimbFpm >= 140 && stallMarginKt >= 6 && climbFuelKg < state.fuelKg * 0.75;
-  const climbTag = hasInversion ? `WARM +${front.aloftTempC.toFixed(0)}°C ALOFT` : 'CLEAR DRY TOPS';
-
-  // Option 3: DIVERT TO NEAREST STRIP
-  let bestStrip = strips[0];
-  let bestDistM = Infinity;
+  let alt = strips[0], best = Infinity;
   for (const s of strips) {
-    const dx = s.x - state.x;
-    const dz = s.z - state.z;
-    const d = Math.hypot(dx, dz);
-    const compatible = isSurfaceCompatible(airframe, s.surface);
-    const scoreDist = compatible ? d : d + 4200;
-    if (scoreDist < bestDistM) {
-      bestDistM = scoreDist;
-      bestStrip = s;
-    }
+    if (s.id === sortie.destStrip.id && strips.length > 1) continue;
+    const sc = Math.hypot(s.x - st.x, s.z - st.z) + (isSurfaceCompatible(af, s.surface) ? 0 : 4800);
+    if (sc < best) { best = sc; alt = s; }
   }
-  const actualDistM = Math.hypot(bestStrip.x - state.x, bestStrip.z - state.z);
-  const distNm = actualDistM / 1852;
-  const divertMin = (distNm / Math.max(55, speedKt)) * 60;
-  const divertFuelLeftKg = Math.round(state.fuelKg - divertMin * fuelBurnKgPerMin);
-  const divertBearing = ((Math.atan2(bestStrip.x - state.x, -(bestStrip.z - state.z)) * 180) / Math.PI + 360) % 360;
-  const isDestStrip = bestStrip.id === sortie.destStrip.id;
+  const nm = Math.hypot(alt.x - st.x, alt.z - st.z) / 1852, fL = Math.round(st.fuelKg - ((nm / Math.max(55, spd)) * 60) * burn);
+  const brg = ((Math.atan2(alt.x - st.x, -(alt.z - st.z)) * 180) / Math.PI + 360) % 360;
 
-  const active = state.iceLoad >= 0.24 || state.dilemmaPinned;
   return {
-    active,
-    severity: state.iceLoad >= 0.58 ? 'SEVERE' : state.iceLoad >= 0.34 ? 'MODERATE' : 'LIGHT',
-    icePct: Math.round(state.iceLoad * 100),
-    stallMarginKt: Math.round(stallMarginKt),
-    selectedKey: state.dilemmaChoice || 0,
+    active: st.iceLoad >= 0.24 || st.dilemmaPinned, severity: st.iceLoad >= 0.58 ? 'SEVERE' : st.iceLoad >= 0.34 ? 'MODERATE' : 'LIGHT',
+    icePct: Math.round(st.iceLoad * 100), stallMarginKt: Math.round(mgn), selectedKey: st.dilemmaChoice || 0,
     options: [
-      {
-        key: 1,
-        code: 'DESCEND',
-        title: hasWarmBelow ? 'DESCEND TO WARM AIR' : 'DESCEND BELOW CLOUD',
-        targetAltFt: Math.round(descTargetFt),
-        metricPrimary: `${Math.round(descTargetFt)} FT · ${descRisk}`,
-        metricSecondary: `-${descFuelKg} KG FUEL · ${hasWarmBelow ? `MELTS +${front.surfaceTempC.toFixed(1)}°C` : 'STOPS BUILD ONLY'}`,
-        caution: !hasWarmBelow || descTerrainClrFt < 260,
-        targetX: sortie.destStrip.x,
-        targetZ: sortie.destStrip.z,
-      },
-      {
-        key: 2,
-        code: 'CLIMB',
-        title: hasInversion ? 'CLIMB TO WARM INVERSION' : 'CLIMB THROUGH TOPS',
-        targetAltFt: Math.round(climbTargetFt),
-        metricPrimary: `${Math.round(climbTargetFt)} FT · ${netClimbFpm > 0 ? `+${netClimbFpm}` : netClimbFpm} FPM`,
-        metricSecondary: `${stallMarginKt >= 0 ? '+' : ''}${Math.round(stallMarginKt)} KT STALL MGN · ${climbTag}`,
-        caution: !climbViable,
-        targetX: sortie.destStrip.x,
-        targetZ: sortie.destStrip.z,
-      },
-      {
-        key: 3,
-        code: 'DIVERT',
-        title: isDestStrip ? `PRESS DIRECT ${bestStrip.name}` : `DIVERT TO ${bestStrip.name}`,
-        targetAltFt: Math.round(bestStrip.elevFt + 450),
-        metricPrimary: `${distNm.toFixed(1)} NM · HDG ${String(Math.round(divertBearing)).padStart(3, '0')}° · ${divertFuelLeftKg >= 0 ? '+' : ''}${divertFuelLeftKg} KG`,
-        metricSecondary: `${bestStrip.lengthM}M ${bestStrip.surface.toUpperCase()} · ${isDestStrip ? 'HOLD APPROACH' : 'ABORT JOB · SAVE PLANE'}`,
-        caution: divertFuelLeftKg < 12 || !isSurfaceCompatible(airframe, bestStrip.surface),
-        strip: bestStrip,
-        targetX: bestStrip.x,
-        targetZ: bestStrip.z,
-      },
+      { key: 1, code: 'DESCEND', title: wB ? 'DESCEND TO WARM AIR' : 'DESCEND BELOW CLOUD', targetAltFt: dFt, metricPrimary: `${dFt} FT · ${dRisk}`, metricSecondary: `-${dFl} KG FUEL · ${wB ? `MELTS +${f.surfaceTempC.toFixed(1)}°C` : 'STOPS BUILD ONLY'}`, caution: !wB || clr < 260, targetX: sortie.destStrip.x, targetZ: sortie.destStrip.z },
+      { key: 2, code: 'CLIMB', title: inv ? 'CLIMB TO WARM INVERSION' : 'CLIMB THROUGH TOPS', targetAltFt: cFt, metricPrimary: `${cFt} FT · ${nCl > 0 ? `+${nCl}` : nCl} FPM`, metricSecondary: `${mgn >= 0 ? '+' : ''}${Math.round(mgn)} KT MGN · ${inv ? `WARM +${f.aloftTempC.toFixed(0)}°C ALOFT` : 'CLEAR TOPS'}`, caution: !cOk, targetX: sortie.destStrip.x, targetZ: sortie.destStrip.z },
+      { key: 3, code: 'DIVERT', title: `DIVERT TO ${alt.name.toUpperCase()}`, targetAltFt: Math.round(alt.elevFt + 450), metricPrimary: `${nm.toFixed(1)} NM · HDG ${String(Math.round(brg)).padStart(3, '0')}° · ${fL >= 0 ? '+' : ''}${fL} KG`, metricSecondary: `${alt.lengthM}M ${alt.surface.toUpperCase()} · ABORT ${sortie.job.name.toUpperCase()}`, caution: fL < 12 || !isSurfaceCompatible(af, alt.surface), strip: alt, targetX: alt.x, targetZ: alt.z },
     ],
   };
-}
-
-export function isSurfaceCompatible(airframe, surface) {
-  if (airframe.surfaces.includes(surface)) return true;
-  return false;
 }

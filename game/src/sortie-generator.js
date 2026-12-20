@@ -1,302 +1,91 @@
 // Honest deterministic sortie generator:
 // 12 fjord strips x 12 job kinds x 5 airframes x 4 weather fronts x 2 start states
 // = 5,760 sorties, 3 medals each = 17,280 medals.
-
 import { WEATHER_FRONTS } from './icing-and-layers.js';
 
 export const FJORD_STRIPS = [
-  { id: 'skarvik',   code: 'SKV', name: 'Skarvik Base',   x: -4200, z:  4600, elevFt:   48, headingDeg:  52, lengthM: 940, surface: 'paved',  hazard: 'Main fjord mouth; busy harbour traffic' },
-  { id: 'isfjord',   code: 'ISF', name: 'Isfjord Head',   x: -1800, z: -4800, elevFt:  125, headingDeg: 175, lengthM: 620, surface: 'gravel', hazard: 'Steep glacial walls; narrow go-around' },
-  { id: 'vindnes',   code: 'VND', name: 'Vindnes Point',  x:  5200, z:  2800, elevFt:  185, headingDeg: 195, lengthM: 560, surface: 'paved',  hazard: 'Exposed headland; strong crosswind shear' },
-  { id: 'brevik',    code: 'BRV', name: 'Brevik Ice Bay', x: -5800, z: -1200, elevFt:    0, headingDeg:  85, lengthM: 760, surface: 'water',  hazard: 'Glacial water lane; drift ice floes' },
-  { id: 'solheim',   code: 'SLH', name: 'Solheim Bench',  x:  3400, z: -3600, elevFt: 1180, headingDeg: 250, lengthM: 510, surface: 'snow',   hazard: 'High mountain ski shelf near cloud base' },
-  { id: 'kaldvaag',  code: 'KLD', name: 'Kaldvaag Cove',  x:  1650, z:  1100, elevFt:   72, headingDeg:  68, lengthM: 460, surface: 'gravel', hazard: 'Short clinic strip tucked under ridge' },
-  { id: 'nordlys',   code: 'NDL', name: 'Nordlys Skerry', x:  6400, z: -1400, elevFt:   64, headingDeg: 330, lengthM: 640, surface: 'paved',  hazard: 'Outer dark beacon island; heavy sea mist' },
-  { id: 'frostdal',  code: 'FRS', name: 'Frostdal Bowl',  x: -2900, z:  -600, elevFt:  780, headingDeg: 140, lengthM: 580, surface: 'snow',   hazard: 'Valley cold pool traps sub-zero air' },
-  { id: 'lyngen',    code: 'LYN', name: 'Lyngen Quay',    x:  -400, z:  3400, elevFt:    0, headingDeg:  28, lengthM: 740, surface: 'water',  hazard: 'Timber harbour water channel & trawlers' },
-  { id: 'steinoy',   code: 'STN', name: 'Steinoy Ridge',  x:  3800, z:  5100, elevFt:  145, headingDeg: 305, lengthM: 485, surface: 'gravel', hazard: 'Lighthouse bluff with mechanical rotor' },
-  { id: 'gronvik',   code: 'GRN', name: 'Gronvik Fjord',  x: -5100, z:  1900, elevFt:   58, headingDeg:  15, lengthM: 610, surface: 'paved',  hazard: 'Tight bend on final around pine promontory' },
-  { id: 'trollborg', code: 'TRL', name: 'Trollborg Post', x:   850, z: -5600, elevFt: 1460, headingDeg: 210, lengthM: 495, surface: 'snow',   hazard: 'High weather station inside icing tops' },
-];
+  ['skarvik', 'SKV', 'Skarvik Base', -4200, 4600, 48, 52, 940, 'paved', 'Main fjord mouth; busy harbour traffic'],
+  ['isfjord', 'ISF', 'Isfjord Head', -1800, -4800, 125, 175, 620, 'gravel', 'Steep glacial walls; narrow go-around'],
+  ['vindnes', 'VND', 'Vindnes Point', 5200, 2800, 185, 195, 560, 'paved', 'Exposed headland; crosswind shear'],
+  ['brevik', 'BRV', 'Brevik Ice Bay', -5800, -1200, 0, 85, 760, 'water', 'Glacial water lane; drift ice floes'],
+  ['solheim', 'SLH', 'Solheim Bench', 3400, -3600, 1180, 250, 510, 'snow', 'High ski shelf inside icing cloud base'],
+  ['kaldvaag', 'KLD', 'Kaldvaag Cove', 1650, 1100, 72, 68, 460, 'gravel', 'Short clinic strip tucked under ridge'],
+  ['nordlys', 'NDL', 'Nordlys Skerry', 6400, -1400, 64, 330, 640, 'paved', 'Outer dark beacon island; sea mist'],
+  ['frostdal', 'FRS', 'Frostdal Bowl', -2900, -600, 780, 140, 580, 'snow', 'Valley cold pool traps sub-zero air'],
+  ['lyngen', 'LYN', 'Lyngen Quay', -400, 3400, 0, 28, 740, 'water', 'Timber harbour water lane & trawlers'],
+  ['steinoy', 'STN', 'Steinoy Ridge', 3800, 5100, 145, 305, 485, 'gravel', 'Lighthouse bluff with rotor wind'],
+  ['gronvik', 'GRN', 'Gronvik Fjord', -5100, 1900, 58, 15, 610, 'paved', 'Tight bend on final around promontory'],
+  ['trollborg', 'TRL', 'Trollborg Post', 850, -5600, 1460, 210, 495, 'snow', 'High research post inside icing tops'],
+].map(([id, code, name, x, z, elevFt, headingDeg, lengthM, surface, hazard]) => ({ id, code, name, x, z, elevFt, headingDeg, lengthM, surface, hazard }));
 
 export const JOB_KINDS = [
-  { id: 'medevac',       name: 'Medevac',       short: 'G-LIMIT ≤1.8G',  discipline: 'Keep peak load under 1.8 G & deliver fast',     cargoReqKg:  95, payBase: 360, rule: 'maxG',        limitVal: 1.8,  targetSec: 210 },
-  { id: 'mail_drop',     name: 'Mail Drop',     short: 'PARACHUTE DRIFT', discipline: 'Drop 3 mail sacks into flare circle in wind',  cargoReqKg:  80, payBase: 310, rule: 'drops',       limitVal: 3,    targetSec: 230 },
-  { id: 'survey_photo',  name: 'Survey Photo',  short: 'ALT BAND ±150',   discipline: 'Hold 1,800±150 ft & wings level across 3 runs', cargoReqKg:  60, payBase: 330, rule: 'surveyBand',  limitVal: 1800, targetSec: 240 },
-  { id: 'heavy_cargo',   name: 'Heavy Cargo',   short: 'STALL MARGIN',    discipline: 'Fly near MTOW; guard rising stall speed in ice', cargoReqKg: 260, payBase: 410, rule: 'stallMargin', limitVal: 8,    targetSec: 250 },
-  { id: 'passenger',     name: 'Passenger',     short: 'SOFT ≤240 FPM',   discipline: 'Smooth touchdown under 240 fpm & <30° bank',    cargoReqKg: 145, payBase: 340, rule: 'softLand',    limitVal: 240,  targetSec: 240 },
-  { id: 'night_beacon',  name: 'Night Beacon',  short: 'LIGHTS ON',       discipline: 'Approach dark strip with landing lights lit',   cargoReqKg: 100, payBase: 370, rule: 'lights',      limitVal: 1,    targetSec: 230 },
-  { id: 'clinic_supply', name: 'Clinic Supply', short: 'SHORT STOP',      discipline: 'Touch down early & halt inside 65% of strip',   cargoReqKg: 130, payBase: 350, rule: 'shortStop',   limitVal: 0.65, targetSec: 220 },
-  { id: 'ferry',         name: 'Ferry Transfer', short: 'FUEL PLAN',      discipline: 'Cross the long fjord leg with ≥22 kg reserve',  cargoReqKg:  40, payBase: 320, rule: 'fuelReserve', limitVal: 22,   targetSec: 270 },
-  { id: 'search_pattern',name: 'Search Pattern',short: 'GRID + SPOT',     discipline: 'Fly 3-leg search grid & spot stranded boat',    cargoReqKg:  70, payBase: 390, rule: 'searchGrid',  limitVal: 3,    targetSec: 260 },
-  { id: 'ice_patrol',    name: 'Ice Patrol',    short: 'LOG 3 LAYERS',    discipline: 'Sample Warm, Icing & Clear layers + land safe', cargoReqKg:  65, payBase: 400, rule: 'iceLayers',   limitVal: 3,    targetSec: 250 },
-  { id: 'school_run',    name: 'School Run',    short: 'TIMED & GENTLE',  discipline: 'Beat the bell (<190 s) with gentle <25° turns', cargoReqKg: 120, payBase: 335, rule: 'schoolRun',   limitVal: 190,  targetSec: 190 },
-  { id: 'storm_relief',  name: 'Storm Relief',  short: 'CROSSWIND LAND',  discipline: 'Deliver emergency gear in gusting crosswind',   cargoReqKg: 185, payBase: 430, rule: 'crosswind',   limitVal: 15,   targetSec: 250 },
-];
+  ['medevac', 'Medevac', 'G-LIMIT ≤1.8G', 'Keep peak load under 1.8 G & deliver fast', 95, 360, 'maxG', 1.8, 210],
+  ['mail_drop', 'Mail Drop', 'PARACHUTE DRIFT', 'Drop 3 mail sacks into flare circle in wind', 80, 310, 'drops', 3, 230],
+  ['survey_photo', 'Survey Photo', 'ALT BAND ±150', 'Hold 1,800±150 ft & wings level across 3 runs', 60, 330, 'surveyBand', 1800, 240],
+  ['heavy_cargo', 'Heavy Cargo', 'STALL MARGIN', 'Fly near MTOW; guard rising stall speed', 260, 410, 'stallMargin', 8, 250],
+  ['passenger', 'Passenger', 'SOFT ≤240 FPM', 'Smooth touchdown under 240 fpm & <30° bank', 145, 340, 'softLand', 240, 240],
+  ['night_beacon', 'Night Beacon', 'LIGHTS ON', 'Approach dark strip with landing lights lit', 100, 370, 'lights', 1, 230],
+  ['clinic_supply', 'Clinic Supply', 'SHORT STOP', 'Touch down early & halt inside 65% of strip', 130, 350, 'shortStop', 0.65, 220],
+  ['ferry', 'Ferry Transfer', 'FUEL PLAN', 'Cross long fjord leg with ≥22 kg reserve', 40, 320, 'fuelReserve', 22, 270],
+  ['search_pattern', 'Search Pattern', 'GRID + SPOT', 'Fly 3-leg search grid & spot vessel flare', 70, 390, 'searchGrid', 3, 260],
+  ['ice_patrol', 'Ice Patrol', 'LOG 3 LAYERS', 'Sample Warm, Icing & Clear layers + land safe', 65, 400, 'iceLayers', 3, 250],
+  ['school_run', 'School Run', 'TIMED & GENTLE', 'Beat the bell (<190 s) with gentle <25° turns', 120, 335, 'schoolRun', 190, 190],
+  ['storm_relief', 'Storm Relief', 'CROSSWIND LAND', 'Deliver emergency gear in gusting crosswind', 185, 430, 'crosswind', 15, 250],
+].map(([id, name, short, discipline, cargoReqKg, payBase, rule, limitVal, targetSec]) => ({ id, name, short, discipline, cargoReqKg, payBase, rule, limitVal, targetSec }));
 
 export const AIRFRAMES = [
-  {
-    id: 'twin',
-    name: 'Fjord Twin-6',
-    role: 'Boot-Equipped Utility Twin',
-    deiceType: 'boots',
-    deiceLabel: 'Pneumatic Boots (6 cyc)',
-    maxCycles: 6,
-    maxFluidL: 24,
-    emptyKg: 1280,
-    maxGrossKg: 2220,
-    maxFuelKg: 340,
-    maxCargoKg: 520,
-    stallKt: 56,
-    cruiseKt: 124,
-    maxSpeedKt: 156,
-    climbFpm: 880,
-    thrustN: 9200,
-    fuelBurnKgMin: 1.55,
-    surfaces: ['paved', 'gravel'],
-    liveryMain: '#d94826',
-    liveryTrim: '#ece7dd',
-    summary: 'Twin-prop workhorse with reliable leading-edge rubber boots and heavy cargo hold.',
-  },
-  {
-    id: 'single',
-    name: 'Kestrel 185',
-    role: 'Light Single · Alcohol Prop',
-    deiceType: 'alcohol',
-    deiceLabel: 'Alcohol TKS Spray (4 bursts)',
-    maxCycles: 4,
-    maxFluidL: 22,
-    emptyKg: 780,
-    maxGrossKg: 1460,
-    maxFuelKg: 230,
-    maxCargoKg: 320,
-    stallKt: 48,
-    cruiseKt: 118,
-    maxSpeedKt: 146,
-    climbFpm: 960,
-    thrustN: 6500,
-    fuelBurnKgMin: 0.98,
-    surfaces: ['paved', 'gravel'],
-    liveryMain: '#c73a2b',
-    liveryTrim: '#f2e8cf',
-    summary: 'Nimble single-engine mail plane; fast climber with limited alcohol anti-ice reserve.',
-  },
-  {
-    id: 'skiplane',
-    name: 'Polar Ski-4',
-    role: 'Alpine Bush Skiplane',
-    deiceType: 'boots',
-    deiceLabel: 'Wing Boots (5 cyc)',
-    maxCycles: 5,
-    maxFluidL: 18,
-    emptyKg: 890,
-    maxGrossKg: 1680,
-    maxFuelKg: 250,
-    maxCargoKg: 390,
-    stallKt: 45,
-    cruiseKt: 108,
-    maxSpeedKt: 136,
-    climbFpm: 920,
-    thrustN: 7100,
-    fuelBurnKgMin: 1.12,
-    surfaces: ['snow', 'gravel', 'paved'],
-    liveryMain: '#e06d1f',
-    liveryTrim: '#f4f1ea',
-    summary: 'Broad snow skis & high-lift wing; lowest stall speed for high snow benches.',
-  },
-  {
-    id: 'floatplane',
-    name: 'Seabird Float',
-    role: 'Fjord Pontoon Floatplane',
-    deiceType: 'alcohol',
-    deiceLabel: 'Alcohol Weeping Wing (5)',
-    maxCycles: 5,
-    maxFluidL: 26,
-    emptyKg: 1040,
-    maxGrossKg: 1880,
-    maxFuelKg: 280,
-    maxCargoKg: 420,
-    stallKt: 52,
-    cruiseKt: 112,
-    maxSpeedKt: 140,
-    climbFpm: 800,
-    thrustN: 7700,
-    fuelBurnKgMin: 1.28,
-    surfaces: ['water'],
-    liveryMain: '#1f6f8b',
-    liveryTrim: '#f2b749',
-    summary: 'Twin floats let you land on fjord water strips or ditch safely onto open water.',
-  },
-  {
-    id: 'amphibian',
-    name: 'Narwhal Amphib',
-    role: 'Hull Amphibian · All-Surface',
-    deiceType: 'boots',
-    deiceLabel: 'Heavy Wing Boots (6 cyc)',
-    maxCycles: 6,
-    maxFluidL: 28,
-    emptyKg: 1360,
-    maxGrossKg: 2340,
-    maxFuelKg: 360,
-    maxCargoKg: 480,
-    stallKt: 55,
-    cruiseKt: 116,
-    maxSpeedKt: 145,
-    climbFpm: 770,
-    thrustN: 9100,
-    fuelBurnKgMin: 1.62,
-    surfaces: ['water', 'paved', 'gravel'],
-    liveryMain: '#c93c20',
-    liveryTrim: '#dce6ee',
-    summary: 'Boat hull plus retractable gear; divert to water bays or runways at will.',
-  },
-];
+  ['twin', 'Fjord Twin-6', 'Boot-Equipped Utility Twin', 'boots', 'Pneumatic Boots (6 cyc)', 6, 24, 1280, 2220, 340, 520, 56, 124, 156, 880, 9200, 1.55, ['paved', 'gravel'], '#d94826', '#ece7dd'],
+  ['single', 'Kestrel 185', 'Light Single · Alcohol Prop', 'alcohol', 'Alcohol TKS Spray (4)', 4, 22, 780, 1460, 230, 320, 48, 118, 146, 960, 6500, 0.98, ['paved', 'gravel'], '#c73a2b', '#f2e8cf'],
+  ['skiplane', 'Polar Ski-4', 'Alpine Bush Skiplane', 'boots', 'Wing Boots (5 cyc)', 5, 18, 890, 1680, 250, 390, 45, 108, 136, 920, 7100, 1.12, ['snow', 'gravel', 'paved'], '#e06d1f', '#f4f1ea'],
+  ['floatplane', 'Seabird Float', 'Fjord Pontoon Floatplane', 'alcohol', 'Alcohol Weeping Wing (5)', 5, 26, 1040, 1880, 280, 420, 52, 112, 140, 800, 7700, 1.28, ['water'], '#1f6f8b', '#f2b749'],
+  ['amphibian', 'Narwhal Amphib', 'Hull Amphibian · All-Surface', 'boots', 'Heavy Wing Boots (6 cyc)', 6, 28, 1360, 2340, 360, 480, 55, 116, 145, 770, 9100, 1.62, ['water', 'paved', 'gravel'], '#c93c20', '#dce6ee'],
+].map(([id, name, role, deiceType, deiceLabel, maxCycles, maxFluidL, emptyKg, maxGrossKg, maxFuelKg, maxCargoKg, stallKt, cruiseKt, maxSpeedKt, climbFpm, thrustN, fuelBurnKgMin, surfaces, liveryMain, liveryTrim]) =>
+  ({ id, name, role, deiceType, deiceLabel, maxCycles, maxFluidL, emptyKg, maxGrossKg, maxFuelKg, maxCargoKg, stallKt, cruiseKt, maxSpeedKt, climbFpm, thrustN, fuelBurnKgMin, surfaces, liveryMain, liveryTrim }));
 
 export const START_STATES = [
-  { id: 'clean',   name: 'Clean Hangar',  short: 'CLEAN 0%',    initialIce: 0.0,  desc: 'Pre-heated wings; full clean lift at takeoff.' },
-  { id: 'frosted', name: 'Frosted Dawn',  short: 'FROSTED 15%', initialIce: 0.15, desc: 'Morning hoarfrost crusts wings at launch; elevated takeoff stall.' },
+  { id: 'clean', name: 'Clean Hangar', short: 'CLEAN 0%', initialIce: 0 },
+  { id: 'frosted', name: 'Frosted Dawn', short: 'FROSTED 15%', initialIce: 0.15 },
 ];
 
-export const SORTIE_CATALOG_STATS = {
-  strips: FJORD_STRIPS.length,
-  jobs: JOB_KINDS.length,
-  airframes: AIRFRAMES.length,
-  fronts: WEATHER_FRONTS.length,
-  startStates: START_STATES.length,
-  totalSorties: FJORD_STRIPS.length * JOB_KINDS.length * AIRFRAMES.length * WEATHER_FRONTS.length * START_STATES.length,
-  medalsPerSortie: 3,
-  totalMedals: FJORD_STRIPS.length * JOB_KINDS.length * AIRFRAMES.length * WEATHER_FRONTS.length * START_STATES.length * 3,
-};
+const totalSorties = FJORD_STRIPS.length * JOB_KINDS.length * AIRFRAMES.length * WEATHER_FRONTS.length * START_STATES.length;
+export const SORTIE_CATALOG_STATS = { strips: 12, jobs: 12, airframes: 5, fronts: 4, startStates: 2, totalSorties, medalsPerSortie: 3, totalMedals: totalSorties * 3 };
 
 function seededHash(n) {
-  let x = (n ^ 0x9e3779b9) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
-  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
-  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+  let x = (n ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+  return ((Math.imul(x ^ (x >>> 13), 0xc2b2ae35) ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-export function encodeSortieId(stripIdx, jobIdx, airframeIdx, frontIdx, startStateIdx) {
-  const s = ((stripIdx % 12) + 12) % 12;
-  const j = ((jobIdx % 12) + 12) % 12;
-  const a = ((airframeIdx % 5) + 5) % 5;
-  const f = ((frontIdx % 4) + 4) % 4;
-  const st = ((startStateIdx % 2) + 2) % 2;
-  return (((s * 12 + j) * 5 + a) * 4 + f) * 2 + st + 1;
+export function encodeSortieId(s, j, a, f, st) {
+  const m = (v, n) => ((v % n) + n) % n;
+  return (((m(s, 12) * 12 + m(j, 12)) * 5 + m(a, 5)) * 4 + m(f, 4)) * 2 + m(st, 2) + 1;
 }
 
 export function decodeSortie(sortieId) {
-  const clamped = Math.max(1, Math.min(SORTIE_CATALOG_STATS.totalSorties, Math.round(sortieId)));
-  const idx = clamped - 1;
-  const startStateIdx = idx % 2;
-  const frontIdx = Math.floor(idx / 2) % 4;
-  const airframeIdx = Math.floor(idx / 8) % 5;
-  const jobIdx = Math.floor(idx / 40) % 12;
-  const stripIdx = Math.floor(idx / 480) % 12;
-
-  const destStrip = FJORD_STRIPS[stripIdx];
-  const job = JOB_KINDS[jobIdx];
-  const airframe = AIRFRAMES[airframeIdx];
-  const front = WEATHER_FRONTS[frontIdx];
-  const startState = START_STATES[startStateIdx];
-
-  // Pick a compatible origin strip distinct from destination
-  let originIdx = (stripIdx + 5 + (jobIdx % 3)) % FJORD_STRIPS.length;
-  if (originIdx === stripIdx) originIdx = (stripIdx + 1) % FJORD_STRIPS.length;
-  // Prefer surface-compatible origin so takeoff feels authentic
-  for (let offset = 0; offset < FJORD_STRIPS.length; offset++) {
-    const candIdx = (originIdx + offset) % FJORD_STRIPS.length;
-    if (candIdx !== stripIdx && airframe.surfaces.includes(FJORD_STRIPS[candIdx].surface)) {
-      originIdx = candIdx;
-      break;
-    }
-  }
-  const originStrip = FJORD_STRIPS[originIdx];
-  const distM = Math.hypot(destStrip.x - originStrip.x, destStrip.z - originStrip.z);
-  const distNm = distM / 1852;
+  const id = Math.max(1, Math.min(totalSorties, Math.round(sortieId))), idx = id - 1;
+  const startStateIdx = idx % 2, frontIdx = Math.floor(idx / 2) % 4, airframeIdx = Math.floor(idx / 8) % 5, jobIdx = Math.floor(idx / 40) % 12, stripIdx = Math.floor(idx / 480) % 12;
+  const destStrip = FJORD_STRIPS[stripIdx], job = JOB_KINDS[jobIdx], airframe = AIRFRAMES[airframeIdx], front = WEATHER_FRONTS[frontIdx], startState = START_STATES[startStateIdx];
+  let oIdx = (stripIdx + 5 + (jobIdx % 3)) % 12; if (oIdx === stripIdx) oIdx = (stripIdx + 1) % 12;
+  for (let off = 0; off < 12; off++) { const c = (oIdx + off) % 12; if (c !== stripIdx && airframe.surfaces.includes(FJORD_STRIPS[c].surface)) { oIdx = c; break; } }
+  const originStrip = FJORD_STRIPS[oIdx], distM = Math.hypot(destStrip.x - originStrip.x, destStrip.z - originStrip.z), distNm = distM / 1852;
   const bearingDeg = ((Math.atan2(destStrip.x - originStrip.x, -(destStrip.z - originStrip.z)) * 180) / Math.PI + 360) % 360;
-
-  // Build mission-specific waypoints deterministically from sortieId
-  const waypoints = buildSortieWaypoints(clamped, originStrip, destStrip, job, front);
-
-  // Brief narrative note unique to combination
-  const notePool = [
-    `Clinic at ${destStrip.name} needs ${job.name.toLowerCase()} before dusk. Icing deck sits ${front.icingBaseFt}–${front.icingTopFt} ft.`,
-    `Dispatch #${clamped}: ${originStrip.code}→${destStrip.code} (${distNm.toFixed(1)} NM). ${front.summary}`,
-    `Fjord radio reports rime accretion on ${destStrip.name} ridge. ${job.discipline}.`,
+  const notes = [
+    `${destStrip.name} needs ${job.name.toLowerCase()} before dusk. Icing deck ${front.icingBaseFt}–${front.icingTopFt} ft.`,
+    `Dispatch #${id}: ${originStrip.code}→${destStrip.code} (${distNm.toFixed(1)} NM). ${front.summary}`,
+    `Fjord radio reports rime on ${destStrip.name} ridge. ${job.discipline}.`,
   ];
-  const briefing = notePool[clamped % notePool.length];
-
   return {
-    id: clamped,
-    stripIdx,
-    jobIdx,
-    airframeIdx,
-    frontIdx,
-    startStateIdx,
-    originStrip,
-    destStrip,
-    job,
-    airframe,
-    front,
-    startState,
-    distM,
-    distNm,
-    bearingDeg,
-    waypoints,
-    briefing,
+    id, stripIdx, jobIdx, airframeIdx, frontIdx, startStateIdx, originStrip, destStrip, job, airframe, front, startState,
+    distM, distNm, bearingDeg, waypoints: buildSortieWaypoints(id, originStrip, destStrip, job, front), briefing: notes[id % 3],
     surfaceMismatch: !airframe.surfaces.includes(destStrip.surface),
-    payEstimate: Math.round(job.payBase * (1 + distNm * 0.04) * (startStateIdx === 1 ? 1.12 : 1.0)),
+    payEstimate: Math.round(job.payBase * (1 + distNm * 0.04) * (startStateIdx ? 1.12 : 1)),
   };
 }
 
-function buildSortieWaypoints(seed, origin, dest, job, front) {
-  const mx = (origin.x + dest.x) * 0.5;
-  const mz = (origin.z + dest.z) * 0.5;
-  const dx = dest.x - origin.x;
-  const dz = dest.z - origin.z;
-  const len = Math.max(1, Math.hypot(dx, dz));
-  const px = -dz / len;
-  const pz = dx / len;
-  const midAlt = Math.round((front.icingBaseFt + front.icingTopFt) * 0.5);
-
-  if (job.id === 'survey_photo') {
-    const bandAlt = job.limitVal;
-    return [0.28, 0.52, 0.76].map((t, i) => ({
-      id: `wp_${i}`,
-      kind: 'survey',
-      label: `SURVEY RUN ${i + 1}/3`,
-      x: origin.x + dx * t + px * (i - 1) * 420,
-      z: origin.z + dz * t + pz * (i - 1) * 420,
-      altFt: bandAlt,
-      radiusM: 280,
-      done: false,
-    }));
-  }
-  if (job.id === 'mail_drop') {
-    return [0.35, 0.58, 0.78].map((t, i) => ({
-      id: `drop_${i}`,
-      kind: 'drop',
-      label: `MAIL ZONE ${i + 1}/3`,
-      x: origin.x + dx * t + px * (seededHash(seed + i * 7) - 0.5) * 900,
-      z: origin.z + dz * t + pz * (seededHash(seed + i * 13) - 0.5) * 900,
-      altFt: 420,
-      radiusM: 220,
-      done: false,
-    }));
-  }
-  if (job.id === 'search_pattern') {
-    return [
-      { id: 'srch_0', kind: 'search', label: 'GRID LEG A', x: mx + px * 950, z: mz + pz * 950, altFt: 950, radiusM: 340, done: false },
-      { id: 'srch_1', kind: 'search', label: 'GRID LEG B', x: mx - px * 850, z: mz - pz * 850, altFt: 950, radiusM: 340, done: false },
-      { id: 'srch_2', kind: 'flare',  label: 'VESSEL FLARE', x: mx + dx * 0.15 + px * 420, z: mz + dz * 0.15 + pz * 420, altFt: 650, radiusM: 320, done: false },
-    ];
-  }
-  // Default route includes mid-fjord climb/cruise gate + approach gate aligned with destination runway
-  const rwyRad = (dest.headingDeg * Math.PI) / 180;
-  const appX = dest.x - Math.sin(rwyRad) * 1450;
-  const appZ = dest.z + Math.cos(rwyRad) * 1450;
-  return [
-    { id: 'mid_0', kind: 'gate', label: 'FJORD CHECKPOINT', x: mx + px * 280, z: mz + pz * 280, altFt: midAlt, radiusM: 320, done: false },
-    { id: 'app_1', kind: 'approach', label: `${dest.code} FINAL`, x: appX, z: appZ, altFt: dest.elevFt + 480, radiusM: 340, done: false },
-  ];
+function buildSortieWaypoints(seed, o, d, job, front) {
+  const mx = (o.x + d.x) * 0.5, mz = (o.z + d.z) * 0.5, dx = d.x - o.x, dz = d.z - o.z, len = Math.max(1, Math.hypot(dx, dz)), px = -dz / len, pz = dx / len;
+  if (job.id === 'survey_photo') return [0.28, 0.52, 0.76].map((t, i) => ({ id: `wp_${i}`, kind: 'survey', label: `SURVEY ${i + 1}/3`, x: o.x + dx * t + px * (i - 1) * 420, z: o.z + dz * t + pz * (i - 1) * 420, altFt: job.limitVal, radiusM: 280, done: false }));
+  if (job.id === 'mail_drop') return [0.35, 0.58, 0.78].map((t, i) => ({ id: `drop_${i}`, kind: 'drop', label: `MAIL ${i + 1}/3`, x: o.x + dx * t + px * (seededHash(seed + i * 7) - 0.5) * 900, z: o.z + dz * t + pz * (seededHash(seed + i * 13) - 0.5) * 900, altFt: 420, radiusM: 220, done: false }));
+  if (job.id === 'search_pattern') return [{ id: 's0', kind: 'search', label: 'GRID A', x: mx + px * 950, z: mz + pz * 950, altFt: 950, radiusM: 340, done: false }, { id: 's1', kind: 'search', label: 'GRID B', x: mx - px * 850, z: mz - pz * 850, altFt: 950, radiusM: 340, done: false }, { id: 's2', kind: 'flare', label: 'FLARE', x: mx + dx * 0.15 + px * 420, z: mz + dz * 0.15 + pz * 420, altFt: 650, radiusM: 320, done: false }];
+  const rR = (d.headingDeg * Math.PI) / 180;
+  return [{ id: 'mid', kind: 'gate', label: 'FJORD GATE', x: mx + px * 280, z: mz + pz * 280, altFt: Math.round((front.icingBaseFt + front.icingTopFt) * 0.5), radiusM: 320, done: false }, { id: 'app', kind: 'approach', label: `${d.code} FINAL`, x: d.x - Math.sin(rR) * 1150, z: d.z + Math.cos(rR) * 1150, altFt: d.elevFt + 460, radiusM: 340, done: false }];
 }
