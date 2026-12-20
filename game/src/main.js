@@ -2,227 +2,177 @@
 // Static import order places signature gameplay modules first for the dossier outline.
 import { sampleAtmosphereLayer, triggerDeiceCycle, computeIcingDilemma } from './icing-and-layers.js';
 import { FJORD_STRIPS, decodeSortie, encodeSortieId, SORTIE_CATALOG_STATS } from './sortie-generator.js';
-import { createFlightState, stepFlightPhysics, dropMailSack } from './flight-model.js';
+import { createFlightState, stepFlightPhysics, projectStallSinkTrajectory, computeCrosswindCrab, dropMailSack } from './flight-model.js';
 import { loadCampaign, saveCampaign, computeLoadoutPerformance, applyBootRepair, settleSortieDebrief, clampLoadoutForSortie } from './campaign-and-loadout.js';
-import { buildAirframeMesh, setAircraftCockpitMode, updateAircraftVisuals, buildHangarDiorama } from './aircraft-and-ice.js';
+import { buildAirframeMesh, setAircraftCockpitMode, updateAircraftVisuals, buildHangarDiorama, syncHangarLoadoutProps } from './aircraft-and-ice.js';
 import { drawFlightHudAndCockpit } from './cockpit-and-hud.js';
 import { renderScreenOverlay } from './book-and-hangar-screens.js';
-import { createFjordWorld, sampleTerrainHeight, applyWeatherFrontVisuals, syncMissionMarkers, updateWorldAnimation } from './fjord-world.js';
+import { createFjordWorld, sampleTerrainHeight, applyWeatherFrontVisuals, syncMissionMarkers, updateGuidanceAndStallCurve, updateWorldAnimation } from './fjord-world.js';
 import { AudioEngine } from './audio-engine.js';
 import { InputController } from './input-controls.js';
-import { applyDeterministicShot } from './screenshot-staging.js';
+import { loadFlightScenario } from './scenario-presets.js';
 
-const THREE = globalThis.THREE;
+const TH = globalThis.THREE, { sin, cos, min, max, round } = Math;
 
-class RimewatchGame {
+export class RimewatchGame {
   constructor() {
-    this.canvas3d = document.getElementById('viewport');
-    this.hudCanvas = document.getElementById('hud-canvas');
-    this.hudCtx = this.hudCanvas.getContext('2d');
-    this.screenRoot = document.getElementById('screen-root');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas3d, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 22000);
-    this.world = createFjordWorld(this.scene);
-    this.hangar = buildHangarDiorama(); this.scene.add(this.hangar);
-    this.audio = new AudioEngine();
-    this.campaign = loadCampaign();
-    this.sortie = decodeSortie(this.campaign.selectedSortieId);
-    this.aircraft = this.aircraftTypeId = this.flightState = this.loadoutPerf = this.lastAtmo = this.lastDilemma = this.debrief = null;
-    this.mode = this.prevModeBeforeHelp = 'title'; this.cameraMode = 'chase';
-    this.showCoverBanner = this.coverCameraAngle = this.paused = false;
-    this.timeSec = this.toastTimer = 0; this.toastText = '';
+    const g=this, $=(id)=>document.getElementById(id);
+    g.canvas3d=$('viewport'); g.hudCanvas=$('hud-canvas'); g.hudCtx=g.hudCanvas.getContext('2d'); g.screenRoot=$('screen-root');
+    g.renderer=new TH.WebGLRenderer({canvas:g.canvas3d,antialias:true,powerPreference:'high-performance'});
+    g.renderer.setPixelRatio(min(window.devicePixelRatio||1,2)); g.renderer.toneMapping=TH.ACESFilmicToneMapping; g.renderer.toneMappingExposure=1.12;
+    g.scene=new TH.Scene(); g.camera=new TH.PerspectiveCamera(58,1.6,.3,22e3);
+    g.world=createFjordWorld(g.scene); g.hangar=buildHangarDiorama(); g.scene.add(g.hangar);
+    g.audio=new AudioEngine(); g.campaign=loadCampaign(); g.sortie=decodeSortie(g.campaign.selectedSortieId);
+    g.aircraft=g.aircraftTypeId=g.flightState=g.loadoutPerf=g.lastAtmo=g.lastDilemma=g.lastStallPts=g.debrief=null;
+    g.mode=g.prevModeBeforeHelp='title'; g.cameraMode='chase';
+    g.showCoverBanner=g.coverCameraAngle=g.paused=false; g.timeSec=g.toastTimer=g.trajAccum=0; g.toastText='';
 
-    this.input = new InputController(this.canvas3d, {
-      isFlying: () => this.mode === 'flight' && !this.paused,
-      isOrbitCamera: () => this.mode === 'flight' && this.cameraMode === 'orbit',
-      onUnlockAudio: () => this.audio.unlock(),
-      onDeice: () => this.handleDeice(), onDilemma: (k) => this.handleDilemmaChoice(k),
-      onCycleCamera: () => this.cycleCamera(), onCycleFlaps: () => this.cycleFlaps(),
-      onToggleGear: () => this.toggleGear(), onToggleLights: () => this.toggleLights(), onDropMail: () => this.handleDropMail(),
-      onToggleMute: () => this.toast(this.audio.toggleMute() ? 'AUDIO MUTED' : 'AUDIO UNMUTED'),
-      onTogglePause: () => this.togglePause(), onToggleHelp: () => this.toggleHelp(),
-      onRestart: () => { if (['flight', 'pause', 'debrief'].includes(this.mode)) this.launchSortie(false); },
-      onWheelThrottle: (d) => { if (this.flightState) this.flightState.throttle = Math.max(0, Math.min(1, this.flightState.throttle + d)); },
-      onToast: (t) => this.toast(t),
+    const fly=()=>g.mode==='flight'&&!g.paused&&g.flightState, sv=()=>saveCampaign(g.campaign);
+    g.input=new InputController(g.canvas3d,{
+      isFlying:()=>Boolean(fly()), isOrbitCamera:()=>g.mode==='flight'&&g.cameraMode==='orbit',
+      onUnlockAudio:()=>g.audio.unlock(), onDeice:()=>g.handleDeice(), onDilemma:(k)=>g.handleDilemmaChoice(k),
+      onCycleCamera:()=>{if(g.mode==='flight'){const o=['chase','cockpit','orbit'];g.cameraMode=o[(o.indexOf(g.cameraMode)+1)%3];g.refreshGuidance3d();g.toast(`CAMERA: ${g.cameraMode.toUpperCase()}`);}},
+      onCycleFlaps:()=>{const st=fly();if(st){st.flaps=(st.flaps+1)%3;g.audio.playTone(420+st.flaps*60,.06);g.toast(`FLAPS ${st.flaps*15}°`);}},
+      onToggleGear:()=>{const st=fly();if(!st)return;if(g.sortie.airframe.id!=='amphibian')return g.toast('FIXED LANDING GEAR');st.gearDown=!st.gearDown;g.audio.playTone(340,.1);g.toast(st.gearDown?'WHEELS DOWN':'WHEELS RETRACTED');},
+      onToggleLights:()=>{const st=fly();if(st){st.landingLights=!st.landingLights;g.audio.playTone(680,.05);g.toast(st.landingLights?'LANDING LIGHTS ON':'LANDING LIGHTS OFF');}},
+      onDropMail:()=>{const st=fly();if(st&&g.lastAtmo&&dropMailSack(st,g.lastAtmo)){g.audio.playTone(520,.12);g.toast(`MAIL SACK DROPPED (${st.dropsCompleted}/3)`);}},
+      onToggleMute:()=>g.toast(g.audio.toggleMute()?'AUDIO MUTED':'AUDIO UNMUTED'),
+      onTogglePause:()=>g.togglePause(), onToggleHelp:()=>g.enterMode(g.mode==='help'?g.prevModeBeforeHelp:'help'),
+      onRestart:()=>{if(['flight','pause','debrief'].includes(g.mode))g.launchSortie(false);},
+      onWheelThrottle:(d)=>{if(g.flightState)g.flightState.throttle=max(0,min(1,g.flightState.throttle+d));},
+      onToast:(t)=>g.toast(t),
     });
 
-    this.actions = {
-      'go-book': () => this.enterMode('book'), 'go-hangar': () => this.enterMode('hangar'),
-      'go-help': () => this.toggleHelp(), 'close-help': () => this.enterMode(this.prevModeBeforeHelp),
-      'launch-now': () => this.launchSortie(false), 'refly': () => this.launchSortie(false), 'resume': () => this.togglePause(),
-      'random-sortie': () => { this.campaign.selectedSortieId = 1 + Math.floor(Math.random() * SORTIE_CATALOG_STATS.totalSorties); this.refreshSortie(); this.renderUi(); },
-      'repair-boots': () => { const r = applyBootRepair(this.campaign, this.sortie.airframe.id); this.audio.playTone(r.ok ? 720 : 280, 0.12); this.toast(r.msg); this.renderUi(); },
-      selectParam: (k, v) => {
-        const s = this.sortie, n = { stripIdx: s.stripIdx, jobIdx: s.jobIdx, airframeIdx: s.airframeIdx, frontIdx: s.frontIdx, startStateIdx: s.startStateIdx, [k]: v };
-        this.campaign.selectedSortieId = encodeSortieId(n.stripIdx, n.jobIdx, n.airframeIdx, n.frontIdx, n.startStateIdx);
-        saveCampaign(this.campaign); this.audio.playTone(540, 0.05); this.refreshSortie(); this.renderUi();
-      },
-      updateLoadout: (k, v) => { this.campaign.loadout[k] = v; saveCampaign(this.campaign); this.renderUi(); },
+    g.actions={
+      'go-book':()=>g.enterMode('book'), 'go-hangar':()=>g.enterMode('hangar'),
+      'go-help':()=>g.enterMode(g.mode==='help'?g.prevModeBeforeHelp:'help'), 'close-help':()=>g.enterMode(g.prevModeBeforeHelp),
+      'launch-now':()=>g.launchSortie(false), refly:()=>g.launchSortie(false), resume:()=>g.togglePause(),
+      'random-sortie':()=>{g.campaign.selectedSortieId=1+Math.floor(Math.random()*SORTIE_CATALOG_STATS.totalSorties);g.refreshSortie();g.renderUi();},
+      'repair-boots':()=>{const r=applyBootRepair(g.campaign,g.sortie.airframe.id);g.audio.playTone(r.ok?720:280,.12);g.toast(r.msg);g.syncHangarVisuals();g.renderUi();},
+      'fly-patched':()=>{g.campaign.flyPatched=true;sv();g.audio.playTone(460,.08);g.toast('FLYING PATCHED · KEEP PURSE, EXPECT ASYM SHED');g.renderUi();},
+      selectParam:(k,v)=>{const n={...g.sortie,[k]:v};g.campaign.selectedSortieId=encodeSortieId(n.stripIdx,n.jobIdx,n.airframeIdx,n.frontIdx,n.startStateIdx);sv();g.audio.playTone(540,.05);g.refreshSortie();g.renderUi();},
+      updateLoadout:(k,v)=>{g.campaign.loadout[k]=v;g.campaign.loadout=clampLoadoutForSortie(g.campaign.loadout,g.sortie);sv();g.syncHangarVisuals();g.renderUi();},
     };
 
-    window.addEventListener('resize', () => this.resize());
-    this.resize(); this.refreshSortie();
-    const shot = new URLSearchParams(window.location.search).get('shot');
-    if (shot && applyDeterministicShot(this, shot)) {
-      this.renderFrame(0.016);
-      requestAnimationFrame(() => { this.renderFrame(0.016); window.__shotReady = true; });
-    } else {
-      this.enterMode('title'); this.lastTick = performance.now();
-      this.renderer.setAnimationLoop((now) => this.tick(now));
-    }
-    window.__rimewatch = this;
+    window.addEventListener('resize',()=>g.resize()); g.resize(); g.refreshSortie();
+    const shot=new URLSearchParams(window.location.search).get('shot');
+    if (shot && loadFlightScenario(g,shot)) { g.renderFrame(.016); requestAnimationFrame(()=>{g.renderFrame(.016);window.__shotReady=true;}); }
+    else { g.enterMode('title'); g.lastTick=performance.now(); g.renderer.setAnimationLoop((now)=>g.tick(now)); }
+    window.__rimewatch=g;
   }
 
   resize() {
-    const w = window.innerWidth || 1280, h = window.innerHeight || 720, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    this.hudCanvas.width = Math.round(w * dpr); this.hudCanvas.height = Math.round(h * dpr);
-    this.hudCanvas.style.width = `${w}px`; this.hudCanvas.style.height = `${h}px`; this.hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w=window.innerWidth||1280, h=window.innerHeight||800, dpr=min(window.devicePixelRatio||1,2);
+    this.renderer.setSize(w,h,false); this.camera.aspect=w/h; this.camera.updateProjectionMatrix();
+    this.hudCanvas.width=round(w*dpr); this.hudCanvas.height=round(h*dpr);
+    this.hudCanvas.style.width=`${w}px`; this.hudCanvas.style.height=`${h}px`; this.hudCtx.setTransform(dpr,0,0,dpr,0,0);
   }
 
   refreshSortie() {
-    this.sortie = decodeSortie(this.campaign.selectedSortieId);
-    this.campaign.loadout = clampLoadoutForSortie(this.campaign.loadout, this.sortie);
-    applyWeatherFrontVisuals(this.world, this.scene, this.sortie.front);
-    if (!this.aircraft || this.aircraftTypeId !== this.sortie.airframe.id) {
-      if (this.aircraft) this.scene.remove(this.aircraft.root, this.aircraft.chunkMesh);
-      this.aircraft = buildAirframeMesh(this.sortie.airframe); this.aircraftTypeId = this.sortie.airframe.id;
-      this.scene.add(this.aircraft.root, this.aircraft.chunkMesh);
+    const g=this; g.sortie=decodeSortie(g.campaign.selectedSortieId); g.campaign.loadout=clampLoadoutForSortie(g.campaign.loadout,g.sortie);
+    applyWeatherFrontVisuals(g.world,g.scene,g.sortie.front);
+    if (!g.aircraft||g.aircraftTypeId!==g.sortie.airframe.id) {
+      if (g.aircraft) g.scene.remove(g.aircraft.root,g.aircraft.chunkMesh);
+      g.aircraft=buildAirframeMesh(g.sortie.airframe); g.aircraftTypeId=g.sortie.airframe.id; g.scene.add(g.aircraft.root,g.aircraft.chunkMesh);
     }
   }
 
-  syncWaypoints() { if (this.flightState) syncMissionMarkers(this.world, this.flightState, this.sortie.destStrip.headingDeg); }
+  syncWaypoints() { if (this.flightState) syncMissionMarkers(this.world,this.flightState,this.sortie.destStrip.headingDeg); }
+  syncHangarVisuals() {
+    if (this.mode!=='hangar'||!this.flightState) return;
+    const perf=computeLoadoutPerformance(this.sortie,this.campaign.loadout,this.campaign);
+    this.flightState.bootHealthPct=perf.bootHealthPct; syncHangarLoadoutProps(this.hangar,perf); updateAircraftVisuals(this.aircraft,this.flightState,.016,0);
+  }
 
   enterMode(mode) {
-    if (mode === 'help' && this.mode !== 'help') this.prevModeBeforeHelp = this.mode;
-    this.mode = mode; this.paused = mode === 'pause'; this.showCoverBanner = this.coverCameraAngle = false;
-    this.hangar.visible = mode === 'hangar'; this.refreshSortie(); setAircraftCockpitMode(this.aircraft, false);
-    const st = createFlightState(this.sortie, this.campaign.loadout, this.campaign.fleet[this.sortie.airframe.id]);
-    if (mode === 'hangar') {
-      const hx = -4110, hz = 4600, hy = 48 * 0.3048 + 2.05;
-      this.hangar.position.set(hx, hy, hz); this.hangar.rotation.y = 0;
-      Object.assign(st, { x: hx + 4.4, y: hy + 0.14, z: hz + 0.8, yawRad: -0.62, pitchRad: 0.02, rollRad: 0, throttle: 0, iceLoad: Math.max(0.32, this.sortie.startState.initialIce), landingLights: true });
-      this.flightState = st; updateAircraftVisuals(this.aircraft, st, 0.016, 0);
-    } else if (mode === 'title' || mode === 'book') {
-      const d = this.sortie.destStrip;
-      Object.assign(st, { phase: 'FLIGHT', onGround: false, x: d.x - 1500, z: d.z + 1100, y: 460, altFt: 1510, yawRad: 0.85, headingDeg: 49, rollRad: 0.12, airspeedKt: 94, iceLoad: 0.34, landingLights: true });
-      this.flightState = st; this.syncWaypoints(); updateAircraftVisuals(this.aircraft, st, 0.016, this.timeSec);
+    const g=this; if (mode==='help'&&g.mode!=='help') g.prevModeBeforeHelp=g.mode;
+    g.mode=mode; g.paused=mode==='pause'; g.showCoverBanner=g.coverCameraAngle=false;
+    g.hangar.visible=mode==='hangar'; g.world.snowField.pts.visible=mode!=='hangar';
+    g.refreshSortie(); setAircraftCockpitMode(g.aircraft,false); updateGuidanceAndStallCurve(g.world,null,null,null,null,false);
+    const st=createFlightState(g.sortie,g.campaign.loadout,g.campaign.fleet[g.sortie.airframe.id]);
+    if (mode==='hangar') {
+      const hx=-4110, hz=4600, hy=48*.3048+2.05; g.hangar.position.set(hx,hy,hz); g.hangar.rotation.y=0;
+      Object.assign(st,{x:hx+3.4,y:hy+.08,z:hz+.8,yawRad:-.58,pitchRad:.01,rollRad:0,throttle:0,iceLoad:g.sortie.startState.initialIce,landingLights:false});
+      g.flightState=st; g.syncHangarVisuals();
+    } else if (mode==='title'||mode==='book') {
+      const d=g.sortie.destStrip;
+      Object.assign(st,{phase:'FLIGHT',onGround:false,x:d.x-1500,z:d.z+1100,y:460,altFt:1510,yawRad:.85,headingDeg:49,rollRad:.12,airspeedKt:94,iceLoad:.34,landingLights:true});
+      g.flightState=st; g.syncWaypoints(); updateAircraftVisuals(g.aircraft,st,.016,g.timeSec);
     }
-    this.renderUi();
+    g.renderUi();
   }
 
   launchSortie(airStart = false) {
-    this.refreshSortie();
-    this.loadoutPerf = computeLoadoutPerformance(this.sortie, this.campaign.loadout, this.campaign);
-    if (this.loadoutPerf.overweight) { this.toast('OVERWEIGHT — TRIM LOAD IN HANGAR'); return this.enterMode('hangar'); }
-    this.hangar.visible = false; this.mode = 'flight'; this.paused = this.showCoverBanner = this.coverCameraAngle = false;
-    this.cameraMode = 'chase'; this.debrief = null; this.input.clearKeys(); setAircraftCockpitMode(this.aircraft, false);
-    this.flightState = createFlightState(this.sortie, this.loadoutPerf.loadout, this.campaign.fleet[this.sortie.airframe.id]);
-    if (airStart) Object.assign(this.flightState, { onGround: false, phase: 'FLIGHT', y: this.flightState.y + 450, airspeedKt: 90 });
-    this.syncWaypoints();
-    this.lastAtmo = sampleAtmosphereLayer(this.flightState.altFt, this.sortie.front, this.flightState.x, this.flightState.z, 0);
-    this.lastDilemma = computeIcingDilemma(this.flightState, this.sortie, FJORD_STRIPS, sampleTerrainHeight, this.lastAtmo);
-    this.renderUi();
-    this.toast(`SORTIE #${this.sortie.id}: ${this.sortie.job.name.toUpperCase()} → ${this.sortie.destStrip.name}`);
+    const g=this; g.refreshSortie(); g.loadoutPerf=computeLoadoutPerformance(g.sortie,g.campaign.loadout,g.campaign);
+    if (g.loadoutPerf.overweight) { g.toast('OVERWEIGHT — TRIM LOAD IN HANGAR'); return g.enterMode('hangar'); }
+    g.hangar.visible=false; g.world.snowField.pts.visible=true; g.mode='flight'; g.paused=g.showCoverBanner=g.coverCameraAngle=false;
+    g.cameraMode='chase'; g.debrief=null; g.input.clearKeys(); setAircraftCockpitMode(g.aircraft,false);
+    const st=g.flightState=createFlightState(g.sortie,g.loadoutPerf.loadout,g.campaign.fleet[g.sortie.airframe.id]);
+    if (airStart) Object.assign(st,{onGround:false,phase:'FLIGHT',y:st.y+450,airspeedKt:90});
+    g.syncWaypoints(); g.lastAtmo=sampleAtmosphereLayer(st.altFt,g.sortie.front,st.x,st.z,0);
+    g.lastDilemma=computeIcingDilemma(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,g.lastAtmo);
+    g.refreshGuidance3d(); g.renderUi(); g.toast(`SORTIE #${g.sortie.id}: ${g.sortie.job.name.toUpperCase()} → ${g.sortie.destStrip.name}`);
   }
 
-  handleDeice() {
-    if (this.mode !== 'flight' || this.paused || !this.flightState) return;
-    const r = triggerDeiceCycle(this.flightState, this.sortie.airframe);
-    if (r.activated) { this.audio.playBootCycleAndIceCrack(); this.toast(`DE-ICE FIRED · ${r.reason}`); }
-    else { this.audio.playTone(240, 0.14); this.toast(r.reason); }
+  refreshGuidance3d() {
+    const g=this, st=g.flightState;
+    if (!st||st.onGround||g.cameraMode==='cockpit') return updateGuidanceAndStallCurve(g.world,null,null,null,null,false);
+    const show=Boolean(g.lastDilemma?.active);
+    g.lastStallPts=show?projectStallSinkTrajectory(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,6):null;
+    updateGuidanceAndStallCurve(g.world,st,g.lastStallPts,g.lastDilemma,g.sortie,show);
   }
-  handleDilemmaChoice(k) {
-    if (this.mode !== 'flight' || !this.flightState) return;
-    this.flightState.dilemmaChoice = k; this.flightState.dilemmaPinned = true;
-    this.audio.playTone(620 + k * 80, 0.08);
-    if (this.lastDilemma?.options?.[k - 1]) this.toast(`GUIDANCE [${k}]: ${this.lastDilemma.options[k - 1].title}`);
-  }
-  cycleCamera() { if (this.mode === 'flight') { const o = ['chase', 'cockpit', 'orbit']; this.cameraMode = o[(o.indexOf(this.cameraMode) + 1) % 3]; this.toast(`CAMERA: ${this.cameraMode.toUpperCase()}`); } }
-  cycleFlaps() { if (this.mode === 'flight' && this.flightState) { this.flightState.flaps = (this.flightState.flaps + 1) % 3; this.audio.playTone(420 + this.flightState.flaps * 60, 0.06); this.toast(`FLAPS ${this.flightState.flaps * 15}°`); } }
-  toggleGear() {
-    if (this.mode !== 'flight' || !this.flightState) return;
-    if (this.sortie.airframe.id !== 'amphibian') return this.toast('FIXED LANDING GEAR');
-    this.flightState.gearDown = !this.flightState.gearDown; this.audio.playTone(340, 0.1);
-    this.toast(this.flightState.gearDown ? 'WHEELS DOWN' : 'WHEELS RETRACTED');
-  }
-  toggleLights() { if (this.mode === 'flight' && this.flightState) { this.flightState.landingLights = !this.flightState.landingLights; this.audio.playTone(680, 0.05); this.toast(this.flightState.landingLights ? 'LANDING LIGHTS ON' : 'LANDING LIGHTS OFF'); } }
-  handleDropMail() { if (this.mode === 'flight' && this.flightState && this.lastAtmo && dropMailSack(this.flightState, this.lastAtmo)) { this.audio.playTone(520, 0.12); this.toast(`MAIL SACK DROPPED (${this.flightState.dropsCompleted}/3)`); } }
-  togglePause() { if (this.mode === 'flight' || this.mode === 'pause') { this.paused = this.mode === 'flight'; this.mode = this.paused ? 'pause' : 'flight'; this.renderUi(); } }
-  toggleHelp() { this.enterMode(this.mode === 'help' ? this.prevModeBeforeHelp : 'help'); }
-  toast(m) { this.toastText = m; this.toastTimer = 3.2; }
-  renderUi() { renderScreenOverlay(this.screenRoot, this.mode, { campaign: this.campaign, sortie: this.sortie, debrief: this.debrief }, this.actions); }
+
+  handleDeice() { if(this.mode!=='flight'||this.paused||!this.flightState)return; const r=triggerDeiceCycle(this.flightState,this.sortie.airframe); if(r.activated){this.audio.playBootCycleAndIceCrack();this.toast(`DE-ICE FIRED · ${r.reason}`);}else{this.audio.playTone(240,.14);this.toast(r.reason);} }
+  handleDilemmaChoice(k) { if(this.mode!=='flight'||!this.flightState)return; this.flightState.dilemmaChoice=k; this.flightState.dilemmaPinned=true; this.audio.playTone(620+k*80,.08); if(this.lastDilemma?.options?.[k-1])this.toast(`GUIDANCE [${k}]: ${this.lastDilemma.options[k-1].title}`); this.refreshGuidance3d(); }
+  togglePause() { if(this.mode==='flight'||this.mode==='pause'){this.paused=this.mode==='flight';this.mode=this.paused?'pause':'flight';this.renderUi();} }
+  toast(m) { this.toastText=m; this.toastTimer=3.2; }
+  renderUi() { renderScreenOverlay(this.screenRoot,this.mode,{campaign:this.campaign,sortie:this.sortie,debrief:this.debrief},this.actions); }
 
   stepVisualsOnly(dt) {
-    this.timeSec += dt; updateAircraftVisuals(this.aircraft, this.flightState, dt, this.timeSec);
-    this.lastAtmo = sampleAtmosphereLayer(this.flightState.altFt, this.sortie.front, this.flightState.x, this.flightState.z, this.timeSec);
-    this.lastDilemma = computeIcingDilemma(this.flightState, this.sortie, FJORD_STRIPS, sampleTerrainHeight, this.lastAtmo);
+    const g=this, st=g.flightState; g.timeSec+=dt; updateAircraftVisuals(g.aircraft,st,dt,g.timeSec);
+    g.lastAtmo=sampleAtmosphereLayer(st.altFt,g.sortie.front,st.x,st.z,g.timeSec);
+    g.lastDilemma=computeIcingDilemma(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,g.lastAtmo);
   }
 
   tick(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - (this.lastTick || now)) / 1000));
-    this.lastTick = now; if (this.toastTimer > 0) this.toastTimer = Math.max(0, this.toastTimer - dt);
-    if (this.mode === 'flight' && !this.paused && this.flightState) {
-      this.timeSec += dt;
-      this.lastAtmo = stepFlightPhysics(this.flightState, this.input.sampleFlightInput(), this.sortie, FJORD_STRIPS, sampleTerrainHeight, dt);
-      this.lastDilemma = computeIcingDilemma(this.flightState, this.sortie, FJORD_STRIPS, sampleTerrainHeight, this.lastAtmo);
-      updateAircraftVisuals(this.aircraft, this.flightState, dt, this.timeSec);
-      if (['LANDED', 'DIVERTED', 'CRASHED'].includes(this.flightState.phase)) {
-        this.debrief = settleSortieDebrief(this.campaign, this.sortie, this.flightState, this.loadoutPerf);
-        this.audio.playTone(this.flightState.phase === 'CRASHED' ? 140 : 760, 0.25);
-        this.mode = 'debrief'; this.renderUi();
-      }
-    } else if ((this.mode === 'title' || this.mode === 'book') && this.flightState) {
-      this.timeSec += dt; this.flightState.x += Math.sin(this.flightState.yawRad) * 26 * dt; this.flightState.z -= Math.cos(this.flightState.yawRad) * 26 * dt;
-      updateAircraftVisuals(this.aircraft, this.flightState, dt, this.timeSec);
-    }
-    this.audio.updateFlight(this.flightState || {}, this.mode === 'flight' && !this.paused, this.sortie.airframe.id === 'twin');
-    this.renderFrame(dt);
+    const g=this, st=g.flightState, dt=min(.05,max(1e-3,(now-(g.lastTick||now))/1e3));
+    g.lastTick=now; if(g.toastTimer>0)g.toastTimer=max(0,g.toastTimer-dt);
+    if (g.mode==='flight'&&!g.paused&&st) {
+      g.timeSec+=dt; g.lastAtmo=stepFlightPhysics(st,g.input.sampleFlightInput(),g.sortie,FJORD_STRIPS,sampleTerrainHeight,dt);
+      g.lastDilemma=computeIcingDilemma(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,g.lastAtmo);
+      if ((g.trajAccum+=dt)>=.2) { g.trajAccum=0; g.refreshGuidance3d(); }
+      updateAircraftVisuals(g.aircraft,st,dt,g.timeSec);
+      if (['LANDED','DIVERTED','CRASHED'].includes(st.phase)) { g.debrief=settleSortieDebrief(g.campaign,g.sortie,st,g.loadoutPerf); g.audio.playTone(st.phase==='CRASHED'?140:760,.25); g.mode='debrief'; g.renderUi(); }
+    } else if ((g.mode==='title'||g.mode==='book')&&st) { g.timeSec+=dt; st.x+=sin(st.yawRad)*26*dt; st.z-=cos(st.yawRad)*26*dt; updateAircraftVisuals(g.aircraft,st,dt,g.timeSec); }
+    g.audio.updateFlight(st||{},g.mode==='flight'&&!g.paused,g.sortie.airframe.id==='twin'); g.renderFrame(dt);
   }
 
   updateCamera() {
-    const st = this.flightState; if (!st) return;
-    setAircraftCockpitMode(this.aircraft, this.mode === 'flight' && this.cameraMode === 'cockpit');
-    if (this.mode === 'hangar') {
-      const p = this.hangar.position;
-      this.camera.position.set(p.x + 3.2, p.y + 2.65, p.z - 15.8); this.camera.lookAt(p.x + 0.4, p.y + 0.55, p.z + 1.2);
-      return;
-    }
-    const sY = Math.sin(st.yawRad), cY = Math.cos(st.yawRad);
-    if (this.cameraMode === 'cockpit') {
-      const ex = st.x - cY * 0.25 - sY * 0.55, ey = st.y + 0.46, ez = st.z - sY * 0.25 + cY * 0.55;
-      this.camera.position.set(ex, ey, ez);
-      this.camera.lookAt(ex + sY * Math.cos(st.pitchRad) * 220, ey + Math.sin(st.pitchRad - 0.025) * 220, ez - cY * Math.cos(st.pitchRad) * 220);
-      this.camera.rotateZ(-st.rollRad * 0.42);
-      return;
-    }
-    if (this.cameraMode === 'orbit') {
-      const oy = this.input.orbitYaw + st.yawRad, op = this.input.orbitPitch;
-      this.camera.position.set(st.x - Math.sin(oy) * Math.cos(op) * 21, st.y + Math.sin(op) * 21 + 2.5, st.z + Math.cos(oy) * Math.cos(op) * 21);
-      this.camera.lookAt(st.x, st.y + 0.8, st.z); return;
-    }
-    const cov = this.coverCameraAngle, bk = cov ? 14.8 : 17.5, sd = cov ? -3.4 : 0, up = cov ? 4.9 : 4.5;
-    this.camera.position.set(st.x - sY * bk + cY * sd, st.y + up, st.z + cY * bk + sY * sd);
-    this.camera.lookAt(st.x + sY * (cov ? 54 : 26) + cY * (cov ? 14 : 0), st.y + (cov ? -3.8 : 0.6), st.z - cY * (cov ? 54 : 26) + sY * (cov ? 14 : 0));
+    const g=this, st=g.flightState, cam=g.camera; if (!st) return;
+    setAircraftCockpitMode(g.aircraft,g.mode==='flight'&&g.cameraMode==='cockpit');
+    if (g.mode==='hangar') { const p=g.hangar.position; cam.position.set(p.x+1.8,p.y+3,p.z-16.4); cam.lookAt(p.x+.2,p.y+.55,p.z+2.2); return; }
+    const sY=sin(st.yawRad), cY=cos(st.yawRad);
+    if (g.cameraMode==='cockpit') { const ex=st.x-cY*.25-sY*.55, ey=st.y+.48, ez=st.z-sY*.25+cY*.55; cam.position.set(ex,ey,ez); cam.lookAt(ex+sY*cos(st.pitchRad)*240,ey+sin(st.pitchRad-.04)*240,ez-cY*cos(st.pitchRad)*240); cam.rotateZ(-st.rollRad*.32); return; }
+    if (g.cameraMode==='orbit') { const oy=g.input.orbitYaw+st.yawRad, op=g.input.orbitPitch; cam.position.set(st.x-sin(oy)*cos(op)*21,st.y+sin(op)*21+2.5,st.z+cos(oy)*cos(op)*21); cam.lookAt(st.x,st.y+.8,st.z); return; }
+    const cov=g.coverCameraAngle, bk=cov?16:17.5, sd=cov?5.6:0, up=cov?5.8:4.5;
+    cam.position.set(st.x-sY*bk+cY*sd,st.y+up,st.z+cY*bk+sY*sd); cam.lookAt(st.x+sY*(cov?92:26)-cY*(cov?10:0),st.y+(cov?-12.5:.6),st.z-cY*(cov?92:26)-sY*(cov?10:0));
+  }
+
+  projectWorldAnchors(w, h) {
+    const g=this; if (!g.showCoverBanner||!g.flightState) return [];
+    const list=[...(g.world.guidanceAnchors||[])], d=g.sortie.destStrip;
+    list.push({x:d.x,y:d.elevFt*.3048+30,z:d.z,label:`RWY ${String(round(d.headingDeg/10)).padStart(2,'0')} · ${d.name.toUpperCase()}`,color:'#ffd166',kind:'rwy'});
+    g.camera.updateMatrixWorld(); const v=new TH.Vector3();
+    return list.map((a)=>{v.set(a.x,a.y,a.z).project(g.camera);return {...a,visible:v.z>-1&&v.z<1,sx:(v.x*.5+.5)*w,sy:(-v.y*.5+.5)*h};});
   }
 
   renderFrame(dt) {
-    this.updateCamera();
-    if (this.flightState) updateWorldAnimation(this.world, this.flightState, this.camera, dt, this.timeSec);
-    this.renderer.render(this.scene, this.camera);
-    const w = window.innerWidth || 1280, h = window.innerHeight || 720;
-    if (this.mode === 'flight' || this.mode === 'pause') {
-      drawFlightHudAndCockpit(this.hudCtx, w, h, {
-        state: this.flightState, sortie: this.sortie,
-        atmo: this.lastAtmo || sampleAtmosphereLayer(this.flightState.altFt, this.sortie.front, 0, 0, 0),
-        dilemma: this.lastDilemma, cameraMode: this.cameraMode, showCoverBanner: this.showCoverBanner,
-        toast: this.toastTimer > 0 ? this.toastText : '', mouseSteer: this.input.mouseSteer, paused: this.paused,
-      });
-    } else this.hudCtx.clearRect(0, 0, w, h);
+    const g=this, st=g.flightState, w=window.innerWidth||1280, h=window.innerHeight||800;
+    g.updateCamera(); if(st)updateWorldAnimation(g.world,st,g.camera,dt,g.timeSec); g.renderer.render(g.scene,g.camera);
+    if (g.mode==='flight'||g.mode==='pause') {
+      const atmo=g.lastAtmo||sampleAtmosphereLayer(st.altFt,g.sortie.front,0,0,0);
+      drawFlightHudAndCockpit(g.hudCtx,w,h,{state:st,sortie:g.sortie,atmo,dilemma:g.lastDilemma,cameraMode:g.cameraMode,showCoverBanner:g.showCoverBanner,projectedAnchors:g.projectWorldAnchors(w,h),xwind:computeCrosswindCrab(st,atmo,g.sortie.destStrip.headingDeg),toast:g.toastTimer>0?g.toastText:'',mouseSteer:g.input.mouseSteer,paused:g.paused});
+    } else g.hudCtx.clearRect(0,0,w,h);
   }
 }
 

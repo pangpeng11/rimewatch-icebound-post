@@ -1,67 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>RIMEWATCH — The Ice Is Flying The Plane</title>
-<style>
-:root{--bg:#0a1522;--p:rgba(10,20,33,.92);--ln:rgba(102,175,224,.4);--ice:#5ee0ff;--amb:#ffbe55;--org:#e85b30;--txt:#edf5fc;--mut:#95b6cf}
-*{box-sizing:border-box;margin:0;padding:0;user-select:none}
-html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:600 13px/1.35 "Segoe UI",system-ui,sans-serif}
-#viewport,#hud-canvas,#screen-root{position:fixed;inset:0;width:100%;height:100%}
-#hud-canvas{pointer-events:none}
-#screen-root{overflow:hidden;padding-top:var(--ogp-safe-top-inset,0px);padding-bottom:var(--ogp-safe-bottom-inset,0px)}
-.rw-kicker{font:800 11px/1.2 monospace;letter-spacing:.08em;color:var(--ice)}.rw-muted{color:var(--mut);font-size:12px}
-.good{color:#6df2b8}.warn{color:var(--amb)}.bad{color:#ff6459}
-.rw-btn{border:1.5px solid var(--ln);background:rgba(20,38,58,.92);color:#fff;padding:9px 15px;border-radius:8px;font:800 13px/1 "Segoe UI",sans-serif;cursor:pointer}
-.rw-btn:hover:not(:disabled){border-color:var(--ice);background:#1d3b59}.rw-btn:disabled{opacity:.45;cursor:not-allowed}
-.rw-btn-primary{background:var(--org);border-color:#ff946b}.rw-btn-primary:hover:not(:disabled){background:#f06c42}
-.rw-btn-accent{background:#186c8c;border-color:var(--ice)}.rw-btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.rw-title-wrap,.rw-modal-wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(10,20,34,.22),rgba(6,13,22,.74))}
-.rw-title-card,.rw-modal{width:min(760px,92vw);background:var(--p);border:2px solid var(--ice);border-radius:14px;padding:24px 28px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
-.rw-logo{font:900 54px/1 "Segoe UI",sans-serif;letter-spacing:.04em;margin:4px 0;color:#fff}.rw-tagline{font:900 22px/1.2 "Segoe UI",sans-serif;color:var(--amb);margin-bottom:10px}
-.rw-lead{color:#d2e6f5;font-size:14px;max-width:640px}.rw-stat-bar{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;padding-top:12px;border-top:1px solid var(--ln);font:700 12px monospace;color:var(--mut)}.rw-stat-bar b{color:#fff}
-.rw-screen,.rw-hangar-overlay{width:100%;height:100%;display:flex;flex-direction:column;padding:12px 16px;gap:10px}.rw-book{background:rgba(7,15,25,.84)}
-.rw-topbar{display:flex;justify-content:space-between;align-items:center;background:var(--p);border:1.5px solid var(--ln);border-radius:10px;padding:9px 14px;gap:10px}
-.rw-brand{font:900 17px/1 "Segoe UI",sans-serif;color:#fff;margin-right:10px}.rw-pill-id{background:var(--org);color:#fff;padding:4px 9px;border-radius:6px;font:900 12px monospace;margin-right:8px}
-.rw-pill-dim{color:var(--ice);font:800 12px monospace}.rw-top-actions{display:flex;gap:8px}
-.rw-book-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.05fr 1.25fr 1fr;gap:12px}
-.rw-panel{background:var(--p);border:1.5px solid var(--ln);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.rw-panel-h{display:flex;justify-content:space-between;font:900 12px monospace;color:var(--amb);margin-bottom:7px;border-bottom:1px solid rgba(110,175,224,.24);padding-bottom:4px}.rw-panel-h span{color:var(--ice)}
-.rw-map-svg{width:100%;height:316px;border:1px solid var(--ln);border-radius:8px;background:#0b1d2e}
-.rw-strip-info{margin:7px 0;padding:7px 9px;background:rgba(20,38,58,.78);border-radius:7px;font-size:12px}
-.rw-strip-chips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-top:auto}
-.rw-mini,.rw-chip,.rw-job-cell,.rw-fleet-row{border:1px solid var(--ln);background:#122538;color:#eaf4fc;border-radius:7px;cursor:pointer;text-align:left}
-.rw-mini{padding:6px 4px;font:800 11px monospace;text-align:center}.rw-mini em{font-style:normal;color:var(--ice);margin-left:3px;font-size:10px}
-.rw-mini.active,.rw-chip.active,.rw-job-cell.active,.rw-fleet-row.active{border-color:var(--amb);background:rgba(232,91,48,.34);color:#fff}
-.rw-job-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rw-job-cell{padding:7px 8px}
-.rw-job-name{font:800 12.5px/1.1 "Segoe UI",sans-serif}.rw-job-rule{font:700 10px monospace;color:var(--ice);margin-top:2px}
-.rw-job-medals{margin-top:3px;font-size:12px;letter-spacing:2px}.rw-m{color:#344c63}.rw-m.on{color:#ffd24d}
-.rw-brief-box{margin-top:8px;padding:7px 9px;background:rgba(23,46,68,.8);border-left:3px solid var(--amb);border-radius:5px;font-size:12px}
-.rw-chip-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.rw-chip-row:last-child{grid-template-columns:repeat(2,1fr)}
-.rw-chip{padding:6px 7px;display:flex;flex-direction:column;font-size:11px}.rw-chip span{color:var(--mut);font:600 10px monospace}
-.rw-forecast-box{background:#0d1c2d;border:1px solid var(--ln);border-radius:8px;padding:6px}
-.rw-f-band-wrap{position:relative;height:106px;background:#142b47;border-radius:6px;overflow:hidden}
-.rw-f-ice,.rw-f-warm{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;font:900 11px monospace;text-shadow:0 1px 3px #000}
-.rw-f-ice{background:rgba(70,206,248,.48);border-top:2px solid var(--ice);border-bottom:2px solid var(--ice);color:#fff}
-.rw-f-warm{background:rgba(245,168,54,.44);color:#ffe6a8}.rw-f-meta{margin-top:5px;font:700 11px monospace;color:#b8d7ed}
-.rw-fleet-list{display:flex;flex-direction:column;gap:6px;flex:1;overflow:auto}.rw-fleet-row{padding:7px 9px}
-.rw-fleet-top{display:flex;justify-content:space-between;align-items:center;font-size:13px}.rw-fleet-sub{font:700 10.5px monospace;color:var(--mut);margin:2px 0 4px}
-.rw-badge{font:900 10px monospace;padding:2px 6px;border-radius:4px}.rw-badge.ok{background:#184f44;color:#7df5be}.rw-badge.warn{background:#5c2521;color:#ff9d94}
-.rw-bar{height:6px;background:#0b1724;border-radius:4px;overflow:hidden}.rw-bar div{height:100%}
-.rw-hangar-layout{flex:1;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;min-height:0}
-.rw-hangar-left-badge{width:310px;display:flex;flex-direction:column;gap:8px}
-.rw-airframe-tag,.rw-forecast-mini{background:var(--p);border:1.5px solid var(--ln);border-radius:10px;padding:9px 12px}.rw-big-name{font:900 26px/1.1 "Segoe UI",sans-serif;margin:2px 0}
-.rw-hangar-card{width:468px;background:var(--p);border:2px solid var(--amb);border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:9px;box-shadow:0 16px 48px rgba(0,0,0,.55)}
-.rw-mtow-bar{height:22px;background:#142538;border-radius:6px;overflow:hidden;display:flex;border:1.5px solid var(--ln)}.rw-mtow-bar.over{border-color:#ff5247}
-.rw-mtow-legend{display:flex;justify-content:space-between;font:800 11px monospace;color:#d2e5f5}.rw-mtow-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
-.rw-slider-box{background:#112335;border:1px solid rgba(102,175,224,.28);border-radius:8px;padding:7px 10px}
-.rw-slider-box label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}.rw-slider-box span{font-family:monospace;color:var(--ice)}.rw-slider-box input[type=range]{width:100%;accent-color:var(--org);cursor:pointer}
-.rw-boot-row{display:flex;justify-content:space-between;align-items:center;background:rgba(28,46,66,.88);border:1.5px solid var(--ice);border-radius:8px;padding:8px 11px}.rw-boot-val{font:900 16px monospace}
-.rw-perf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rw-kpi{background:#112335;border:1px solid var(--ln);border-radius:7px;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
-.rw-kpi span{font:800 10px monospace;color:var(--mut)}.rw-kpi b{font:900 14px monospace;color:#fff}
-.rw-debrief-reason{font:800 14px monospace;background:#14283d;padding:8px 10px;border-radius:7px;border-left:4px solid var(--ice)}
-.rw-help-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}.rw-help-cols p{margin:5px 0;color:#d7e9f7;font-size:13px}
-</style>
+<link rel="stylesheet" href="src/styles.css"/>
 </head>
 <body>
 <canvas id="viewport"></canvas><canvas id="hud-canvas"></canvas><div id="screen-root"></div>

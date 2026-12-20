@@ -58,7 +58,7 @@ let errorCount = 0;
 
 for (const shot of plan) {
   if (only && !shot.name.includes(only)) continue;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const logs = [];
   page.on('console', (m) => { if (m.type() === 'error') logs.push(`console.error: ${m.text()}`); });
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
