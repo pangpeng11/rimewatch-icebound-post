@@ -34,7 +34,7 @@ export function settleSortieDebrief(c, sortie, st, perf) {
   let medal = 0, medalLabel = 'NO MEDAL', grossPay = 0, repairPenalty = 0;
   if (st.phase === 'LANDED') {
     grossPay = sortie.payEstimate + perf.bonusFreightPay;
-    const inT = st.elapsedSec<=sortie.job.targetSec, clean = st.minStallMarginAirborneKt>=6 && st.touchdownFpm<=320;
+    const inT = st.elapsedSec<=(sortie.targetSec||sortie.job.targetSec), clean = st.minStallMarginAirborneKt>=6 && st.touchdownFpm<=320;
     if (discipline.passed && inT && clean) { medal=3; medalLabel='GOLD MEDAL'; grossPay=rnd(grossPay*1.25); }
     else if (discipline.passed || inT) { medal=2; medalLabel='SILVER MEDAL'; grossPay=rnd(grossPay*1.1); }
     else { medal=1; medalLabel='BRONZE MEDAL'; }

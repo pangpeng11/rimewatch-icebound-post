@@ -13,7 +13,7 @@ export function sampleAtmosphereLayer(altFt, front, wx = 0, wz = 0, t = 0) {
 
   const dm = abs(altFt-mid), moisture = dm<hs*1.18 ? min(1,f.moisturePeak*pow(1-dm/(hs*1.18),.55)) : (f.id==='drizzle'&&altFt<base?.48:.04);
   const layer = tempC>=.4?'WARM':(tempC<=.2&&tempC>=-12.5&&moisture>=.28)?'ICING':'CLEAR';
-  const accretionRate = layer==='ICING' ? .024*f.accretionMult*moisture*(.45+.55*Math.exp(-pow((tempC+4.5)/5.2,2))) : 0;
+  const accretionRate = layer==='ICING' ? .019*f.accretionMult*moisture*(.45+.55*Math.exp(-pow((tempC+4.5)/5.2,2))) : 0;
   const meltRate = layer!=='ICING' ? (tempC>.3?.028*min(2.4,.55+(tempC-.2)*.45):layer==='CLEAR'?.0022:0) : 0;
   const gust = sin(t*.73+wx*1e-3)*.6 + sin(t*1.91)*.4, windKt = max(0, f.windKt*(1+min(.6,altFt/4500))+f.gustKt*gust);
   const wR = ((f.windDirDeg+180)*PI)/180, wMs = windKt*.51444, inCloud = moisture>.32;
@@ -55,7 +55,7 @@ export function computeIcingDilemma(st, sortie, strips, terrainFn, atmo) {
   const hR = (st.headingDeg*PI)/180, maxG = max(terrainFn(st.x,st.z), terrainFn(st.x+sin(hR)*950, st.z-cos(hR)*950))*3.28084;
   const wB = f.surfaceTempC>=.4, dFt = rnd(wB?max(380,f.warmLowMaxFt-90):max(450,f.icingBaseFt-280));
   const clr = rnd(dFt-maxG), dFl = max(5, rnd((max(250,st.altFt-dFt)/420)*burn*1.18)), gustLow = rnd(f.windKt+f.gustKt+4);
-  const dRisk = !wB?'COLD POOL · NO MELT':clr<420?`TIGHT +${clr} FT`:`+${clr} FT CLR`;
+  const dRisk = !wB?'COLD POOL · NO MELT':clr<120?'TERRAIN BLOCKED':clr<420?`TIGHT +${clr} FT`:`+${clr} FT CLR`;
   const inv = f.warmAloftMinFt<5e3, cFt = rnd(inv?f.warmAloftMinFt+100:f.icingTopFt+280);
   const nCl = rnd(af.climbFpm*(1-.62*st.iceLoad)*(1.06-.24*wR)-85), secInIce = cl(rnd((max(180,f.icingTopFt-st.altFt)/max(140,nCl))*60),14,240);
   const alts = strips.filter((s)=>s.id!==sortie.destStrip.id).map((s)=>{
@@ -70,7 +70,7 @@ export function computeIcingDilemma(st, sortie, strips, terrainFn, atmo) {
     active: st.iceLoad>=.24 || st.dilemmaPinned, severity: st.iceLoad>=.52?'SEVERE':st.iceLoad>=.34?'MODERATE':'LIGHT',
     icePct: rnd(st.iceLoad*100), stallMarginKt: mgn, urgencySec, bingoFuelKg, fuelOverBingoKg: rnd(st.fuelKg-bingoFuelKg), alternates: alts.slice(0,2), selectedKey: st.dilemmaChoice||0,
     options: [
-      { key: 1, code: 'DESCEND', color: '#38e89e', title: wB?'DESCEND · WARM AIR':'DESCEND BELOW DECK', targetAltFt: dFt, metricPrimary: `${dFt} FT · MELTS +${f.surfaceTempC.toFixed(0)}°C`, metricSecondary: `${dRisk} · -${dFl}KG · ${gustLow}KT GUST`, caution: !wB||clr<420, targetX: sortie.destStrip.x, targetZ: sortie.destStrip.z },
+      { key: 1, code: 'DESCEND', color: '#38e89e', title: wB?'DESCEND · WARM AIR':'DESCEND BELOW DECK', targetAltFt: dFt, metricPrimary: wB?`${dFt} FT · MELTS +${f.surfaceTempC.toFixed(0)}°C`:`${dFt} FT · COLD ${f.surfaceTempC.toFixed(0)}°C`, metricSecondary: `${dRisk} · -${dFl}KG · ${gustLow}KT GUST`, caution: !wB||clr<420, targetX: sortie.destStrip.x, targetZ: sortie.destStrip.z },
       { key: 2, code: 'CLIMB', color: '#5ce8ff', title: inv?'CLIMB · WARM TOPS':'CLIMB THROUGH TOPS', targetAltFt: cFt, metricPrimary: `${cFt} FT · ${nCl>0?`+${nCl}`:nCl} FPM`, metricSecondary: `${secInIce}s IN ICE · ${mgn>=0?'+':''}${mgn}KT MGN`, caution: !(nCl>=180&&mgn>=8&&secInIce<=45), targetX: sortie.destStrip.x, targetZ: sortie.destStrip.z },
       { key: 3, code: 'DIVERT', color: '#ffae36', title: `DIVERT · ${alt.strip.name.toUpperCase()}`, targetAltFt: rnd(alt.strip.elevFt+420), metricPrimary: `${alt.nm.toFixed(1)} NM · HDG ${String(rnd(alt.brg)).padStart(3,'0')}° · ${alt.fuelMarginKg>=0?'+':''}${alt.fuelMarginKg}KG`, metricSecondary: `${alt.strip.lengthM}M ${alt.strip.surface.toUpperCase()} · -${sortie.payEstimate} KR JOB`, caution: alt.fuelMarginKg<12||!alt.compat, strip: alt.strip, targetX: alt.strip.x, targetZ: alt.strip.z },
     ],

@@ -89,8 +89,16 @@ export function sampleTerrainHeight(x, z) {
   const chD = min(abs(x - mX), abs(z + 1150 - sin(x * 4.5e-4) * 950) * 1.15, abs(z - 3350 + cos(x * 5e-4) * 700) * 1.25);
   let h = -28 + pow(max(0, min(1, (chD - 680) / 1450)), 1.35) * (320 + abs(sin(x * 3.1e-4 + z * 2.7e-4)) * 210 + (fbm2(x, z) + 1.1) * 145);
   for (const s of FJORD_STRIPS) {
-    const d = hypot(x - s.x, z - s.z), fR = max(460, s.lengthM * .65), bR = fR + 580;
-    if (d < bR) { const t = d <= fR ? 1 : 1 - (d - fR) / (bR - fR), sm = t * t * (3 - 2 * t); h = h * (1 - sm) + (s.surface === 'water' ? -14 : s.elevFt * FT_M) * sm; }
+    const dx = x - s.x, dz = z - s.z, d = hypot(dx, dz), fR = max(460, s.lengthM * .65), bR = fR + 580, sY = s.surface === 'water' ? -14 : s.elevFt * FT_M;
+    if (d < bR) { const t = d <= fR ? 1 : 1 - (d - fR) / (bR - fR), sm = t * t * (3 - 2 * t); h = h * (1 - sm) + sY * sm; }
+    if (d >= fR && d < 2150) {
+      const r = (s.headingDeg * PI) / 180, al = abs(dx * sin(r) - dz * cos(r)), cr = abs(dx * cos(r) + dz * sin(r));
+      if (al < 2050 && cr < 540) {
+        const uA = al <= 1550 ? 1 : 1 - (al - 1550) / 500, uC = cr <= 220 ? 1 : 1 - (cr - 220) / 320, sm = uA * uA * (3 - 2 * uA) * uC * uC * (3 - 2 * uC);
+        const ceil = sY + max(0, al - s.lengthM * .55) * .045;
+        if (h > ceil) h = h * (1 - sm) + ceil * sm;
+      }
+    }
   }
   return h;
 }

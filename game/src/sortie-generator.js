@@ -25,6 +25,8 @@ export function decodeSortie(sortieId) {
     id, stripIdx, jobIdx, airframeIdx, frontIdx, startStateIdx, originStrip, destStrip, job, airframe, front, startState,
     distM, distNm, bearingDeg, waypoints: buildSortieWaypoints(id, originStrip, destStrip, job, front), briefing: notes[id%3],
     surfaceMismatch: !airframe.surfaces.includes(destStrip.surface),
+    targetSec: Math.max(job.targetSec, Math.round((distNm/airframe.cruiseKt)*3600*1.38+55)),
+    schoolParSec: Math.max(190, Math.round((distNm/airframe.cruiseKt)*3600*1.32+48)),
     payEstimate: Math.round(job.payBase*(1+distNm*.04)*(startStateIdx?1.12:1)),
   };
 }

@@ -13,7 +13,7 @@ export function stepFlightPhysics(st, inp, sortie, strips, terrainFn, dt) {
 
   stepWingIcing(st, atmo, af, stepDt);
   st.grossWeightKg = st.emptyKg + st.fuelKg + st.cargoKg + st.deiceFluidL * .9;
-  const wR = st.grossWeightKg / af.maxGrossKg, approxG = st.onGround ? 1 : min(3.5, 1 / max(.32, cos(abs(st.rollRad))) + (inp.pitch || 0) * .45);
+  const wR = st.grossWeightKg / af.maxGrossKg, approxG = st.onGround ? 1 : min(3.5, max(1, st.gLoad || 1));
   const aero = getIcingAerodynamicEffects(st.iceLoad, af.stallKt, wR, approxG, st.asymIceBias || 0);
   const effStall = aero.stallSpeedKt * (st.flaps === 2 ? .86 : st.flaps === 1 ? .93 : 1);
   const flapDrag = st.flaps === 2 ? 1.38 : st.flaps === 1 ? 1.15 : 1, gearDrag = st.gearDown && af.id === 'amphibian' ? 1.14 : 1;
@@ -47,26 +47,28 @@ export function stepFlightPhysics(st, inp, sortie, strips, terrainFn, dt) {
   }
   st.yawRad = ((st.yawRad % TAU) + TAU) % TAU; st.headingDeg = (st.yawRad * 180) / PI;
 
-  const maxMs = af.maxSpeedKt*KT_MS, thrA = (af.thrustN*effThr*(1 + .35*max(0, 1 - fwdA/maxMs))) / st.grossWeightKg;
+  const maxMs = af.maxSpeedKt*KT_MS, thrA = (af.thrustN*effThr*(1 + .58*max(0, 1 - fwdA/maxMs))) / st.grossWeightKg;
   const aS = st.onGround ? max(fwdG, fwdA) : fwdA, drag = ((af.thrustN/st.grossWeightKg)/(maxMs*maxMs))*aS*aS*aero.dragMultiplier*flapDrag*gearDrag;
   const newMs = st.onGround ? max(0, fwdG + (thrA - drag - (st.brakesOn?5.8:st.onWater?1.15:.4))*stepDt) : max(0, fwdA + (thrA - drag - 7.6*sin(st.pitchRad))*stepDt);
   const lKt = (st.onGround ? max(0, newMs - (atmo.windX*sY - atmo.windZ*cY)) : newMs) * MS_KT, lR = pow(lKt/max(30,effStall), 2) * aero.liftMultiplier * cos(st.rollRad*.85);
-  let tVy = 0;
-  if (st.onGround) { if (lR > 1.04 && st.pitchRad > .065) { st.onGround = st.onWater = false; st.phase = 'FLIGHT'; tVy = max(2.4, lKt*KT_MS*sin(st.pitchRad)); } }
+  let tVy = 0, justLifted = false;
+  if (st.onGround) { if (lR > 1.04 && st.pitchRad > .065) { st.onGround = st.onWater = false; st.phase = 'FLIGHT'; justLifted = true; tVy = max(3.2, lKt*KT_MS*sin(st.pitchRad)); } }
   else if (inStall) tVy = max(-18, st.vy - 9.2*stepDt);
   else { const cMax = (af.climbFpm/196.85)*(1-.52*st.iceLoad)*(1.06-.18*wR), ex = st.pitchRad>=-.02 ? (lR-1)*2.4 : min(0,(lR-1)*3); tVy = cl(newMs*sin(st.pitchRad)+ex*.35, -22, cMax*1.45) + sin(st.elapsedSec*3.9+st.x*4e-3)*atmo.turbulence*1.4; }
 
-  const pVy = st.vy; st.vy = st.onGround ? 0 : st.vy + (tVy - st.vy) * min(1, 3.6*stepDt);
-  st.gLoad = st.onGround ? 1 : cl(1/max(.35, cos(st.rollRad)) + (st.vy - pVy)/(stepDt*9.81), .2, 3.8);
+  const pVy = st.vy; st.vy = st.onGround ? 0 : justLifted ? tVy : st.vy + (tVy - st.vy) * min(1, 3.6*stepDt);
+  const rawG = st.onGround ? 1 : cl((st.stalling ? .85 : 1/max(.35, cos(st.rollRad))) + (st.vy - pVy)/(stepDt*9.81), .3, 3.2);
+  st.gLoad = st.onGround ? 1 : st.gLoad + (rawG - st.gLoad) * min(1, 6*stepDt);
   if (!st.onGround) { st.maxGLoad = max(st.maxGLoad, st.gLoad); st.maxBankDeg = max(st.maxBankDeg, (abs(st.rollRad)*180)/PI); }
 
   if (st.onGround) { st.vx = sin(st.yawRad)*newMs; st.vz = -cos(st.yawRad)*newMs; }
-  else { const hA = max(0, newMs*cos(st.pitchRad)); st.vx = sin(st.yawRad)*hA + atmo.windX; st.vz = -cos(st.yawRad)*hA + atmo.windZ; }
+  else { const hA = max(0, (justLifted ? lKt*KT_MS : newMs)*cos(st.pitchRad)); st.vx = sin(st.yawRad)*hA + atmo.windX; st.vz = -cos(st.yawRad)*hA + atmo.windZ; }
   st.x = cl(st.x + st.vx*stepDt, -10500, 10500); st.y += st.vy*stepDt; st.z = cl(st.z + st.vz*stepDt, -10500, 10500);
 
   const gM = terrainFn(st.x, st.z), sY0 = max(0, gM);
-  st.altFt = max(0, st.y*M_FT); st.aglFt = max(0, (st.y - sY0)*M_FT); st.vsiFpm = st.vy*196.85;
-  if (st.y <= sY0 + 2.15) evaluateTouchdownOrCrash(st, sortie, strips, gM, sY0);
+  if (justLifted) st.y = max(st.y, sY0 + 2.45);
+  st.altFt = max(0, st.y*M_FT); st.aglFt = max(0, (st.y - sY0)*M_FT); st.maxAglFt = max(st.maxAglFt||0, st.aglFt); st.vsiFpm = st.vy*196.85;
+  if (st.y <= sY0 + 2.15 && (st.onGround || st.vy <= .25)) evaluateTouchdownOrCrash(st, sortie, strips, gM, sY0);
   updateJobProgress(st, atmo, terrainFn, stepDt); updateHudWarnings(st, sortie, atmo);
   return atmo;
 }
@@ -94,7 +96,7 @@ export function evaluateTouchdownOrCrash(st, sortie, strips, gM, surfY) {
   const finish = (s) => { st.landedStripId = s.id; st.phase = s.id===sortie.destStrip.id?'LANDED':'DIVERTED'; st.outcomeReason = st.phase==='LANDED'?`LANDED ${s.name.toUpperCase()} — ${st.touchdownFpm} FPM`:`DIVERTED SAFELY TO ${s.name.toUpperCase()} — AIRFRAME SAVED`; };
   const crash = (msg) => { st.phase = 'CRASHED'; st.outcomeReason = st.crashSummary = msg; };
 
-  if (st.onGround) { st.y = surfY+2.1; st.vy = 0; if (st.phase==='FLIGHT' && st.groundSpeedKt<9 && hit) finish(hit.strip); return; }
+  if (st.onGround) { st.y = surfY+2.1; st.vy = 0; if (st.phase==='FLIGHT' && st.groundSpeedKt<9 && hit && (hit.strip.id!==sortie.originStrip.id || st.maxAglFt>100 || st.elapsedSec>18)) finish(hit.strip); return; }
   st.y = surfY + 2.1;
   if (sink>720 || bank>28) return crash(st.stalling?`ICE STALL IMPACT — ${rnd(st.airspeedKt)} KT BELOW ${rnd(st.stallSpeedKt)} KT VSTALL`:bank>28?`WINGTIP STRIKE — ${rnd(bank)}° BANK`:`HARD IMPACT — ${rnd(sink)} FPM SINK`);
   if (hit) {
@@ -102,7 +104,7 @@ export function evaluateTouchdownOrCrash(st, sortie, strips, gM, surfY) {
     if (s.surface==='water' && af.id==='amphibian' && st.gearDown) return crash('WATER FLIP — AMPHIBIAN WHEELS LEFT DOWN ON WATER');
     if (!compat && (s.surface==='water' || af.id==='floatplane')) return crash(s.surface==='water'?`DITCHED IN WATER — ${af.name.toUpperCase()} HAS NO FLOATS`:`PONTOON SCRAPE ON ${s.surface.toUpperCase()}`);
     st.onGround = true; st.onWater = s.surface==='water'; st.vy = 0; st.touchdownFpm = rnd(sink); st.touchdownRollFrac = cl(hit.rollFrac,0,1); st.landedStripId = s.id;
-    if (st.groundSpeedKt < 12) finish(s);
+    if (st.groundSpeedKt < 12 && (s.id!==sortie.originStrip.id || st.maxAglFt>100 || st.elapsedSec>18)) finish(s);
     return;
   }
   if (openW && (af.id==='floatplane' || (af.id==='amphibian' && !st.gearDown))) {
@@ -126,20 +128,20 @@ export function evaluateJobDiscipline(st, sortie) {
     fuelReserve: () => [st.fuelKg>=j.limitVal, `Fuel reserve ${rnd(st.fuelKg)} kg (min ${j.limitVal})`],
     searchGrid: () => [wd>=2, `${wd}/${wt} search grid points & flare`],
     iceLayers: () => { const n = Object.values(st.layersCrossed||{}).filter(Boolean).length; return [n>=2, `Logged ${n}/3 thermal layers`]; },
-    schoolRun: () => [st.elapsedSec<=j.limitVal && st.maxBankDeg<=28, `${rnd(st.elapsedSec)}s / ${j.limitVal}s · bank ${rnd(st.maxBankDeg)}°`],
+    schoolRun: () => { const par = sortie.schoolParSec || j.limitVal; return [st.elapsedSec<=par && st.maxBankDeg<=28, `${rnd(st.elapsedSec)}s / ${par}s · bank ${rnd(st.maxBankDeg)}°`]; },
     crosswind: () => [st.phase==='LANDED' && st.touchdownFpm<=360, `Crosswind touchdown ${st.touchdownFpm} fpm`],
   }[j.rule] || (() => [true, `${wd}/${wt} waypoints`]))();
   return { passed, detail };
 }
 
 export function createFlightState(sortie, loadout, cond) {
-  const o = sortie.originStrip, af = sortie.airframe, hR = (o.headingDeg*PI)/180, off = o.lengthM*.36;
+  const o = sortie.originStrip, af = sortie.airframe, hR = (o.headingDeg*PI)/180, off = o.lengthM*.44;
   const fuelKg = cl(loadout.fuelKg,25,af.maxFuelKg), cargoKg = cl(loadout.cargoKg,0,af.maxCargoKg), deiceFluidL = cl(loadout.deiceFluidL,0,af.maxFluidL);
   const wornCap = (cond.bootHealthPct??100)<80 ? max(1,af.maxCycles-1) : af.maxCycles;
   return {
     sortieId: sortie.id, phase: 'TAKEOFF', elapsedSec: 0, x: o.x-sin(hR)*off, y: o.elevFt*FT_M+2.1, z: o.z+cos(hR)*off,
     vx: sin(hR)*1.5, vy: 0, vz: -cos(hR)*1.5, pitchRad: .02, rollRad: 0, yawRad: hR, headingDeg: o.headingDeg,
-    airspeedKt: 3, groundSpeedKt: 3, altFt: o.elevFt+7, aglFt: 0, vsiFpm: 0, gLoad: 1, maxGLoad: 1, maxBankDeg: 0,
+    airspeedKt: 3, groundSpeedKt: 3, altFt: o.elevFt+7, aglFt: 0, maxAglFt: 0, vsiFpm: 0, gLoad: 1, maxGLoad: 1, maxBankDeg: 0,
     throttle: .28, flaps: 1, gearDown: true, brakesOn: false, landingLights: sortie.job.id==='night_beacon'||sortie.front.darkFactor>.35,
     onGround: true, onWater: o.surface==='water', stalling: false, buffet: 0, stallMarginKt: 0, stallSpeedKt: af.stallKt, minStallMarginAirborneKt: 99,
     emptyKg: af.emptyKg, fuelKg, startFuelKg: fuelKg, cargoKg, deiceFluidL, grossWeightKg: af.emptyKg+fuelKg+cargoKg+deiceFluidL*.9,
@@ -172,9 +174,9 @@ function updateJobProgress(st, atmo, terrainFn, dt) {
   if (st.onGround) return;
   for (const wp of st.waypoints) {
     if (wp.done || wp.kind==='drop') continue;
-    const d = hypot(wp.x-st.x, wp.z-st.z);
-    if (wp.kind==='survey') { if (d<wp.radiusM && abs(st.altFt-wp.altFt)<=165 && (abs(st.rollRad)*180)/PI<=12) { wp.done = true; st.surveyGoodSec += 5; } }
-    else if (d<wp.radiusM && abs(st.altFt-wp.altFt)<550) wp.done = true;
+    const d = hypot(wp.x-st.x, wp.z-st.z), wpAlt = max(wp.altFt, max(0, terrainFn(wp.x, wp.z))*M_FT + 140);
+    if (wp.kind==='survey') { if (d<wp.radiusM && abs(st.altFt-wpAlt)<=165 && (abs(st.rollRad)*180)/PI<=12) { wp.done = true; st.surveyGoodSec += 5; } }
+    else if (d<wp.radiusM && abs(st.altFt-wpAlt)<550) wp.done = true;
   }
   for (const p of st.activeParachutes) {
     if (p.landed) continue;
