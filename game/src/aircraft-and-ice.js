@@ -51,7 +51,7 @@ export function buildAirframeMesh(af) {
   else addProp(0,.14,-fl*.22-2.52,1.18);
 
   const gearGroup=new Group();
-  if(isFloat) for(const s of [-1,1]) add(gearGroup,[[bx(.72,.64,5.8),metalM,s*1.45,-1.38,-.35],[cn(.46,1.3,6),mainM,s*1.45,-1.35,-3.8,-PI/2],[cy(.055,.055,1.55,6),darkM,s*1.12,-.72,-1.2,0,0,-s*.36],[cy(.055,.055,1.55,6),darkM,s*1.12,-.72,.7,0,0,-s*.36]]);
+  if(isFloat) for(const s of [-1,1]) add(gearGroup,[[bx(.72,.64,5.8),trimM,s*1.45,-1.38,-.35],[cn(.46,1.3,6),mainM,s*1.45,-1.35,-3.65,-PI/2],[cy(.055,.055,1.55,6),darkM,s*1.12,-.72,-1.2,0,0,-s*.36],[cy(.055,.055,1.55,6),darkM,s*1.12,-.72,.7,0,0,-s*.36]]);
   else if(isSki) for(const s of [-1,1]) add(gearGroup,[[bx(.54,.11,3.2),mainM,s*1.25,-1.32,-.55],[bx(.54,.11,.62),mainM,s*1.25,-1.14,-2.32,.55],[cy(.055,.055,1.35,6),darkM,s*.96,-.72,-.55,0,0,-s*.42]]);
   else {
     if(isAmphib){extBody.add(mk(bx(1.64,.62,fl*.62),darkM,0,-.68,-.4)); for(const s of [-1,1]) extBody.add(mk(bx(.42,.34,1.9),mainM,s*spn*.42,wy-1.1,-.5));}

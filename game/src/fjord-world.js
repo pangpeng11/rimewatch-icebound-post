@@ -34,11 +34,11 @@ export function createFjordWorld(scene) {
   for(let i=0;i<620&&fi<165;i++){const [fx,fz]=hashXZ(i,16500); if(sampleTerrainHeight(fx,fz)<-4){const r=10+(i%7)*5.2; setIm(floeIm,fi++,fx,.25,fz,i*1.1,r,1,r*.72);}}
   floeIm.count=fi; floeIm.instanceMatrix.needsUpdate=true; wg.add(floeIm);
 
-  const rabbitLights=[], windsocks=[];
-  buildAllFjordStrips(wg,rabbitLights,windsocks); buildInstancedForestAndHarbours(wg);
+  const rabbitLights=[], windsocks=[], papiLights=[];
+  buildAllFjordStrips(wg,rabbitLights,windsocks,papiLights); buildInstancedForestAndHarbours(wg);
   const boats=buildFjordBoats(wg), cloudGroup=buildIcingCloudDeck(wg), snowShafts=buildSnowSquallShafts(wg), snowField=buildSnowField(wg);
   const missionGroup=new Group(), guidanceGroup=new Group(); wg.add(missionGroup,guidanceGroup);
-  return {worldGroup:wg,hemiLight,sunLight,skyMesh,sunDisc,auroraMesh,auroraMat,waterMat,cloudGroup,snowShafts,snowField,boats,rabbitLights,windsocks,missionGroup,guidanceGroup,guidanceAnchors:[],waypointMeshes:[],chuteMeshes:[],activeFront:null};
+  return {worldGroup:wg,hemiLight,sunLight,skyMesh,sunDisc,auroraMesh,auroraMat,waterMat,cloudGroup,snowShafts,snowField,boats,rabbitLights,windsocks,papiLights,missionGroup,guidanceGroup,guidanceAnchors:[],waypointMeshes:[],chuteMeshes:[],activeFront:null};
 }
 
 export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie, show = false) {
@@ -46,7 +46,7 @@ export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie
   if(!show||!st||st.onGround) return;
 
   if(stallPts&&stallPts.length>5){
-    const rMat=bas(0xff3d36,.95), gMat=bas(0xff8470,.96);
+    const stalling=stallPts.some((p)=>p.stalling), rMat=bas(stalling?0xff3d36:0xffae34,.95), gMat=bas(stalling?0xff8470:0xffcf70,.96);
     for(let i=3;i<stallPts.length-1;i++){
       if(i%2===0&&i<stallPts.length-2) continue;
       const a=stallPts[i], b=stallPts[i+1], dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z, len=hypot(dx,dy,dz); if(len<.5) continue;
@@ -55,7 +55,7 @@ export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie
     }
     const end=stallPts[stallPts.length-1], prev=stallPts[stallPts.length-2], head=mk(new Cone(2.5,7.6,8),rMat,end.x,end.y,end.z);
     head.quaternion.setFromUnitVectors(UP,new Vector3(end.x-prev.x,end.y-prev.y,end.z-prev.z).normalize());
-    gg.add(head); world.guidanceAnchors.push({x:end.x,y:end.y-3,z:end.z,label:'NO-ACTION · 6s STALL',color:'#ff5c54',kind:'stall'});
+    gg.add(head); world.guidanceAnchors.push({x:end.x,y:end.y+16,z:end.z,label:stalling?'NO-ACTION · 6s STALL':`NO-ACTION 6s · ${end.marginKt>=0?'+':''}${Math.round(end.marginKt)}KT MGN`,color:stalling?'#ff5c54':'#ffbe4d',kind:'stall'});
   }
 
   if(dilemma?.active&&dilemma.options?.length===3){
@@ -63,7 +63,7 @@ export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie
     const pt=(df,dr,dy)=>new Vector3(ox+fx*df+rx*dr,oy+dy,oz+fz*df+rz*dr);
     [
       [dilemma.options[0],0x30eb98,'#38f0a0',`1 WARM +${sortie.front.surfaceTempC.toFixed(0)}°C ↓`,[0,.35,.7,1].map((t)=>pt(t*235,-18-t*62,-6-pow(t,1.25)*46)),-6],
-      [dilemma.options[1],0x4ce8ff,'#64ecff','2 TOPS 2.9k FT ↑',[0,.35,.7,1].map((t)=>pt(t*240,-14+pow(t,1.15)*16,8+pow(t,1.15)*66)),6],
+      [dilemma.options[1],0x4ce8ff,'#64ecff',`2 TOPS ${(dilemma.options[1].targetAltFt/1e3).toFixed(1)}k FT ↑`,[0,.35,.7,1].map((t)=>pt(t*240,-14+pow(t,1.15)*16,8+pow(t,1.15)*66)),6],
       [dilemma.options[2],0xffae34,'#ffbe4d',`3 DIVERT ${dilemma.options[2].strip?.code||'ALT'} →`,[0,.35,.7,1].map((t)=>pt(t*175,pow(t,1.1)*138,t*6)),5],
     ].forEach(([opt,col,hex,tag,pts,yOff])=>{
       const sel=dilemma.selectedKey===opt.key, mat=bas(col,sel?.96:.88), curve=new TH.CatmullRomCurve3(pts);
@@ -127,6 +127,7 @@ export function syncMissionMarkers(world, st, rwyHdg = 0) {
 
 export function updateWorldAnimation(w, st, cam, dt, t) {
   const seq=floor(t*12)%7, {rabbitLights,boats,waypointMeshes,chuteMeshes,missionGroup,auroraMesh,auroraMat,activeFront,snowField:sf}=w;
+  if(st&&w.papiLights) for(const pl of w.papiLights){const s=pl.strip,r=s.headingDeg*PI/180,dist=hypot(s.x-sin(r)*s.lengthM*.28-st.x,s.z+cos(r)*s.lengthM*.28-st.z),ang=Math.atan2(max(0,st.y-s.elevFt*FT_M),max(40,dist))*180/PI,reds=ang>3.5?0:ang>3.2?1:ang>=2.8?2:ang>=2.5?3:4; pl.mesh.material.color.setHex(pl.idx<reds?0xff4238:0xfff6d8);}
   for(const r of rabbitLights){const lit=7-r.seq===seq; r.mesh.material.color.setHex(lit?0xfff8dc:0xb88635); r.mesh.scale.setScalar(lit?1.75:.95);}
   for(const b of boats){const dr=((t*b[3])%1400)-700; b[4].position.set(b[0]+sin(b[2])*dr,0,b[1]-cos(b[2])*dr);}
   for(const it of waypointMeshes){if(it.wp.kind!=='approach')it.mesh.rotation.y=t*.75; it.mesh.material.opacity=it.wp.done?.1:.76+.18*sin(t*4);}
@@ -139,7 +140,7 @@ export function updateWorldAnimation(w, st, cam, dt, t) {
   sf.pts.geometry.attributes.position.needsUpdate=true;
 }
 
-function buildAllFjordStrips(parent, rabbits, windsocks) {
+function buildAllFjordStrips(parent, rabbits, windsocks, papis) {
   const mats={paved:std(0x1b222b,.86),gravel:std(0x3a342e,.88),snow:std(0xa8bfd4,.72),water:bas(0x144b70,.45)};
   const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(3.1,8,8), rSph=new Sph(3.8,8,8);
   const edges=[], greens=[], reds=[];
@@ -151,7 +152,7 @@ function buildAllFjordStrips(parent, rabbits, windsocks) {
     if(!wat){
       for(let k=-3;k<=3;k++) if(k) g.add(mk(new Pln(2.3,24),sM,k*4.1,.45,L*.44,-PI/2));
       for(let i=0,n=floor(L/40);i<n;i++) g.add(mk(new Pln(2.4,20),sM,0,.45,-L*.42+(i/max(1,n-1))*L*.8,-PI/2));
-      for(let p=0;p<4;p++) g.add(mk(pSph,p<2?rM:wM,-rW*.5-11-p*5.4,2.8,L*.28));
+      for(let p=0;p<4;p++){const pm=mk(pSph,(p<2?rM:wM).clone(),-rW*.5-11-p*5.4,2.8,L*.28); g.add(pm); papis.push({mesh:pm,strip:s,idx:p});}
       const sock=new Group(); sock.position.set(rW*.5+14,0,L*.34);
       sock.add(mk(new Cyl(.35,.45,11,6),sM,0,5.5,0),mk(new Cone(1.5,6.4,8),bas(0xff6b24),0,10.6,-3.2,PI/2));
       g.add(sock,mk(new Box(14,7,18),hM,rW*.5+24,3.5,-L*.14),mk(new Sph(3.4,8,8),aM,rW*.5+24,11.5,-L*.14)); windsocks.push(sock);

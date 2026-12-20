@@ -28,7 +28,8 @@ export function loadFlightScenario(game, scenario) {
     const x=d.x-sin(r)*distC, z=d.z+cos(r)*distC, y=d.elevFt*.3048+aimDist*tan(gsRad), altFt=y*3.28084;
     const atmo=sampleAtmosphereLayer(altFt,game.sortie.front,x,z,0), xw=computeCrosswindCrab({airspeedKt:71},atmo,d.headingDeg);
     const yaw=r+(xw.crabDir==='R'?1:-1)*xw.crabDeg*PI/180, pitch=-.055, spd=71*.514444;
-    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt,yawRad:yaw,pitchRad:pitch,rollRad:0,throttle:.6,flaps:1,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:-(spd*cos(xw.crabDeg*PI/180)-xw.headwindKt*.514444)*tan(gsRad),iceLoad:.64,peakIceLoad:.68,windshieldFrost:.86,deiceCyclesLeft:3,deiceFluidL:12,bootActiveTimer:3.8,bootHealthPct:68,fuelKg:44});
+    st.bootHealthPct=77; st.iceLoad=.72; triggerDeiceCycle(st,game.sortie.airframe); st.bootActiveTimer=0; triggerDeiceCycle(st,game.sortie.airframe);
+    Object.assign(st,{phase:'FLIGHT',onGround:false,x,z,y,altFt,yawRad:yaw,pitchRad:pitch,rollRad:0,throttle:.6,flaps:1,landingLights:true,vx:sin(yaw)*cos(pitch)*spd+atmo.windX,vz:-cos(yaw)*cos(pitch)*spd+atmo.windZ,vy:-(spd*cos(xw.crabDeg*PI/180)-xw.headwindKt*.514444)*tan(gsRad),iceLoad:.64,peakIceLoad:.68,windshieldFrost:.86,bootActiveTimer:3.8,pendingShedRemaining:0,shedBurstPending:0,fuelKg:44});
     clearWp(st); step(st,{throttleDelta:0,pitch:0,roll:.18,rudder:0,brakes:false});
     game.cameraMode='cockpit'; game.showCoverBanner=false; game.stepVisualsOnly(.016); game.refreshGuidance3d(); return true;
   }

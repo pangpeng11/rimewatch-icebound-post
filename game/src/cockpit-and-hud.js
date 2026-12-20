@@ -92,7 +92,7 @@ export function drawCockpitPanel(c, w, h, st, sortie, atmo, xw) {
 
   box(rX,subY,rW,subH,8,'#0c131c','#445a70',1.4); T('NORDFJORD NAV/COM · APPROACH',rX+12,subY+15,10,AMB);
   const distNm=hypot(d.x-st.x,d.z-st.z)/1852;
-  [['NAV1',`114.20 ${d.code}`,`DIST ${distNm.toFixed(2)} NM`,'#5ef2b2'],['RWY',`${pad(rnd(d.headingDeg/10),2)} · ${d.lengthM}M ${d.surface.toUpperCase()}`,papiLabel(st,d),CYN],['WIND',`${atmo.windDirDeg}° / ${rnd(atmo.windKt)} KT`,`CRAB ${cDeg}° ${cDir}`,GLD],['FUEL',`${rnd(st.fuelKg)} KG REM`,`OAT ${atmo.tempC.toFixed(1)}°C`,'#ff9c6e']].forEach(([k,v1,v2,col],i)=>{
+  [['NAV1',`${(108+((d.headingDeg*7+d.lengthM+d.elevFt*3)%180)/20).toFixed(2)} ${d.code}`,`DIST ${distNm.toFixed(2)} NM`,'#5ef2b2'],['RWY',`${pad(rnd(d.headingDeg/10),2)} · ${d.lengthM}M ${d.surface.toUpperCase()}`,papiLabel(st,d),CYN],['WIND',`${atmo.windDirDeg}° / ${rnd(atmo.windKt)} KT`,`CRAB ${cDeg}° ${cDir}`,GLD],['FUEL',`${rnd(st.fuelKg)} KG REM`,`OAT ${atmo.tempC.toFixed(1)}°C`,'#ff9c6e']].forEach(([k,v1,v2,col],i)=>{
     const ry=subY+22+i*22; rec(rX+10,ry,rW-20,18,'#070d14'); T(k,rX+15,ry+13,10,'#82a5c2'); T(v1,rX+56,ry+13,11,col); T(v2,rX+rW-15,ry+13,10.5,'#d6e9f8','right');
   });
 
@@ -135,7 +135,7 @@ function drawPrimaryTelemetryHeader(w, st, sortie, atmo, cov) {
     T(v,cx,y+(cov?46:42),cov?33:30,c1,C); T(sub,cx,y+bh-11,cov?13:11.5,c2,C);
   });
   if(cov){
-    pill(x,y+bh+6,232,26,6,m<10?'#ca241ef2':'#be6e12eb','#ffa69e',`STALL ${m>=0?'+':''}${m}KT · G ${st.gLoad.toFixed(1)}/1.8`,13,W,1.4);
+    pill(x,y+bh+6,232,26,6,m<10?'#ca241ef2':'#be6e12eb','#ffa69e',`STALL ${m>=0?'+':''}${m}KT · G ${st.gLoad.toFixed(1)}${sortie.job.rule==='maxG'?'/'+sortie.job.limitVal:''}`,13,W,1.4);
     pill(x+238,y+bh+6,226,26,6,'#b86012f0',GLD,`${st.asymRollTrimDeg>0?`HOLD ${st.asymRollTrimDeg}°R`:'TRIM LVL'} · BOOT ${rnd(st.bootHealthPct)}%`,13,W,1.4);
   }
 }
@@ -227,7 +227,7 @@ function drawWindshieldFrost(w, h, frost, ice) {
   for(let i=0;i<14;i++){const py=56+(i/13)*(th-72),ln0=(52+((i*31)%52))*(.52+a*.58);flk(14,py,-.24+((i%5)-2)*.15,ln0,.56+a*.36);flk(w-14,py,PI+.24+((i%5)-2)*.15,ln0,.56+a*.36);}
   for(let i=0;i<3;i++){flk(36+i*42,46,.38+i*.14,(42-i*6)*a,.46+a*.3);flk(w-36-i*42,46,PI-.38-i*.14,(42-i*6)*a,.46+a*.3);}
   for(let i=0;i<36;i++){const sd=i%2?w-16-((i*43)%148):16+((i*47)%148),sy=50+((i*89)%(th-60));cir(sd,sy,1.2+(i%3)*.65,rg(C0,(.32+(i%4)*.12)*a));}
-  _c.strokeStyle=rg(C1,.16); _c.lineWidth=1.5; _c.setLineDash([8,7]); _c.beginPath(); _c.arc(w*.46,th+35,h*.43,PI*1.18,PI*1.82); _c.stroke(); _c.restore();
+  _c.restore();
 }
 
 let _c;

@@ -62,11 +62,11 @@ export const JOB_KINDS = [
 ].map(([id,name,short,discipline,cargoReqKg,payBase,rule,limitVal,targetSec]) => ({ id,name,short,discipline,cargoReqKg,payBase,rule,limitVal,targetSec }));
 
 export const AIRFRAMES = [
-  ['twin','Fjord Twin-6','Boot-Equipped Utility Twin','boots','Pneumatic Boots (6 cyc)',6,24,1280,2220,340,520,56,124,156,880,9200,1.55,['paved','gravel'],'#ef5a24','#f6efe2'],
-  ['single','Kestrel 185','Light Single · Alcohol Prop','alcohol','Alcohol TKS Spray (4)',4,22,780,1460,230,320,48,118,146,960,6500,.98,['paved','gravel'],'#e04826','#f7edd4'],
-  ['skiplane','Polar Ski-4','Alpine Bush Skiplane','boots','Wing Boots (5 cyc)',5,18,890,1680,250,390,45,108,136,920,7100,1.12,['snow','gravel','paved'],'#f07822','#f7f3ea'],
-  ['floatplane','Seabird Float','Fjord Pontoon Floatplane','alcohol','Alcohol Weeping Wing (5)',5,26,1040,1880,280,420,52,112,140,800,7700,1.28,['water'],'#e86825','#f5c24c'],
-  ['amphibian','Narwhal Amphib','Hull Amphibian · All-Surface','boots','Heavy Wing Boots (6 cyc)',6,28,1360,2340,360,480,55,116,145,770,9100,1.62,['water','paved','gravel'],'#e64c24','#e8eff5'],
+  ['twin','Fjord Twin-6','Boot-Equipped Utility Twin','boots','Pneumatic Boots (6 cyc)',6,24,1280,2220,420,600,56,124,156,880,9200,1.55,['paved','gravel'],'#ef5a24','#f6efe2'],
+  ['single','Kestrel 185','Light Single · Alcohol Prop','alcohol','Alcohol TKS Spray (4)',4,22,780,1460,340,430,48,118,146,960,6500,.98,['paved','gravel'],'#e04826','#f7edd4'],
+  ['skiplane','Polar Ski-4','Alpine Bush Skiplane','boots','Wing Boots (5 cyc)',5,18,890,1680,370,520,45,108,136,920,7100,1.12,['snow','gravel','paved'],'#f07822','#f7f3ea'],
+  ['floatplane','Seabird Float','Fjord Pontoon Floatplane','alcohol','Alcohol Weeping Wing (5)',5,26,1040,1880,400,540,52,112,140,800,7700,1.28,['water'],'#e86825','#f5c24c'],
+  ['amphibian','Narwhal Amphib','Hull Amphibian · All-Surface','boots','Heavy Wing Boots (6 cyc)',6,28,1360,2340,480,600,55,116,145,770,9100,1.62,['water','paved','gravel'],'#e64c24','#e8eff5'],
 ].map(([id,name,role,deiceType,deiceLabel,maxCycles,maxFluidL,emptyKg,maxGrossKg,maxFuelKg,maxCargoKg,stallKt,cruiseKt,maxSpeedKt,climbFpm,thrustN,fuelBurnKgMin,surfaces,liveryMain,liveryTrim]) =>
   ({ id,name,role,deiceType,deiceLabel,maxCycles,maxFluidL,emptyKg,maxGrossKg,maxFuelKg,maxCargoKg,stallKt,cruiseKt,maxSpeedKt,climbFpm,thrustN,fuelBurnKgMin,surfaces,liveryMain,liveryTrim }));
 
@@ -83,9 +83,9 @@ function seededHash(n) {
 function buildSortieWaypoints(seed, o, d, job, front) {
   const mx=(o.x+d.x)*.5, mz=(o.z+d.z)*.5, dx=d.x-o.x, dz=d.z-o.z, len=max(1,hypot(dx,dz)), px=-dz/len, pz=dx/len;
   if(job.id==='survey_photo') return [.28,.52,.76].map((t,i)=>({id:`wp_${i}`,kind:'survey',label:`SURVEY ${i+1}/3`,x:o.x+dx*t+px*(i-1)*420,z:o.z+dz*t+pz*(i-1)*420,altFt:job.limitVal,radiusM:280,done:false}));
-  if(job.id==='mail_drop') return [.35,.58,.78].map((t,i)=>({id:`drop_${i}`,kind:'drop',label:`MAIL ${i+1}/3`,x:o.x+dx*t+px*(seededHash(seed+i*7)-.5)*900,z:o.z+dz*t+pz*(seededHash(seed+i*13)-.5)*900,altFt:420,radiusM:220,done:false}));
-  if(job.id==='search_pattern') return [{id:'s0',kind:'search',label:'GRID A',x:mx+px*950,z:mz+pz*950,altFt:950,radiusM:340,done:false},{id:'s1',kind:'search',label:'GRID B',x:mx-px*850,z:mz-pz*850,altFt:950,radiusM:340,done:false},{id:'s2',kind:'flare',label:'FLARE',x:mx+dx*.15+px*420,z:mz+dz*.15+pz*420,altFt:650,radiusM:320,done:false}];
+  if(job.id==='mail_drop') return [.35,.58,.78].map((t,i)=>({id:`drop_${i}`,kind:'drop',label:`MAIL ${i+1}/3`,x:o.x+dx*t+px*(seededHash(seed+i*7)-.5)*900,z:o.z+dz*t+pz*(seededHash(seed+i*13)-.5)*900,altFt:950,radiusM:220,done:false}));
+  if(job.id==='search_pattern') return [{id:'s0',kind:'search',label:'GRID A',x:mx+px*950,z:mz+pz*950,altFt:1450,radiusM:340,done:false},{id:'s1',kind:'search',label:'GRID B',x:mx-px*850,z:mz-pz*850,altFt:1450,radiusM:340,done:false},{id:'s2',kind:'flare',label:'FLARE',x:mx+dx*.15+px*420,z:mz+dz*.15+pz*420,altFt:1150,radiusM:320,done:false}];
   const rR=d.headingDeg*PI/180;
-  return [{id:'mid',kind:'gate',label:'FJORD GATE',x:mx+px*280,z:mz+pz*280,altFt:rnd((front.icingBaseFt+front.icingTopFt)*.5),radiusM:320,done:false},{id:'app',kind:'approach',label:`${d.code} FINAL`,x:d.x-sin(rR)*1150,z:d.z+cos(rR)*1150,altFt:d.elevFt+460,radiusM:340,done:false}];
+  return [{id:'mid',kind:'gate',label:'FJORD GATE',x:mx+px*280,z:mz+pz*280,altFt:max(1900,rnd((front.icingBaseFt+front.icingTopFt)*.5)),radiusM:320,done:false},{id:'app',kind:'approach',label:`${d.code} FINAL`,x:d.x-sin(rR)*1150,z:d.z+cos(rR)*1150,altFt:d.elevFt+460,radiusM:340,done:false}];
 }
 const {max,min,round:rnd,floor:flr,hypot,atan2,sin,cos,PI}=Math;
