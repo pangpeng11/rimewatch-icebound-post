@@ -11,7 +11,7 @@ export function loadFlightScenario(game, scenario) {
   if (s === 'cover') {
     c.selectedSortieId=baseId; game.launchSortie(false);
     const d=game.sortie.destStrip, r=(d.headingDeg*Math.PI)/180, st=game.flightState, spd=77*.51444;
-    Object.assign(st,{phase:'FLIGHT',onGround:false,x:d.x-Math.sin(r)*1080-Math.cos(r)*75,z:d.z+Math.cos(r)*1080-Math.sin(r)*75,y:1280*.3048,altFt:1280,yawRad:r+.04,headingDeg:((r+.04)*180)/Math.PI,pitchRad:-.05,rollRad:.24,gLoad:1.32,throttle:.86,flaps:1,landingLights:true,vx:Math.sin(r+.04)*spd,vz:-Math.cos(r+.04)*spd,vy:-1.45,airspeedKt:77,groundSpeedKt:74,vsiFpm:-285,iceLoad:.62,peakIceLoad:.68,fuelKg:56,asymIceBias:.3,asymRollTrimDeg:4,dilemmaPinned:true,dilemmaChoice:1});
+    Object.assign(st,{phase:'FLIGHT',onGround:false,x:d.x-Math.sin(r)*1040-Math.cos(r)*245,z:d.z+Math.cos(r)*1040-Math.sin(r)*245,y:1260*.3048,altFt:1260,yawRad:r-.02,headingDeg:((r-.02)*180)/Math.PI,pitchRad:-.05,rollRad:.27,gLoad:1.32,throttle:.86,flaps:1,landingLights:true,vx:Math.sin(r-.02)*spd,vz:-Math.cos(r-.02)*spd,vy:-1.45,airspeedKt:77,groundSpeedKt:74,vsiFpm:-285,iceLoad:.62,peakIceLoad:.68,fuelKg:56,asymIceBias:.3,asymRollTrimDeg:4,dilemmaPinned:true,dilemmaChoice:1});
     st.waypoints.forEach((w)=>{w.done=true;}); game.syncWaypoints(); triggerDeiceCycle(st,game.sortie.airframe);
     Object.assign(st,{iceLoad:.54,stallSpeedKt:69,stallMarginKt:8,bootHealthPct:68});
     game.cameraMode='chase'; game.showCoverBanner=game.coverCameraAngle=true; game.toastTimer=0; game.toastText='';

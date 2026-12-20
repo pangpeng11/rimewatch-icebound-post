@@ -207,13 +207,21 @@ function drawChaseInstrumentStrip(w, h, st, sortie, dil, cov) {
 }
 
 function drawWindshieldFrost(w, h, frost, ice) {
-  const a=cl(max(frost,ice*.92),.14,1), th=h*.55;
-  const halo=(x0,y0,x1,y1,rx,ry,rw,rh)=>{const g=_c.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,`rgba(220,244,255,${.48+a*.34})`);g.addColorStop(.5,`rgba(185,228,252,${a*.22})`);g.addColorStop(1,'rgba(185,228,252,0)');rec(rx,ry,rw,rh,g);};
-  halo(0,0,w*.2,0,0,40,w*.22,th-40); halo(w,0,w*.8,0,w*.78,40,w*.22,th-40); halo(0,40,0,40+h*.11,0,40,w,h*.12);
-  const br=(x0,y0,ang,len,al)=>{const x1=x0+cos(ang)*len,y1=y0+sin(ang)*len;ln(x0,y0,x1,y1,`rgba(235,249,255,${al})`,1.4);for(let k=.3;k<=.85;k+=.22){const bx=x0+(x1-x0)*k,by=y0+(y1-y0)*k,sb=len*(.36-k*.16);ln(bx,by,bx+cos(ang+.58)*sb,by+sin(ang+.58)*sb,`rgba(235,249,255,${al*.85})`,.9);ln(bx,by,bx+cos(ang-.58)*sb,by+sin(ang-.58)*sb,`rgba(235,249,255,${al*.85})`,.9);}};
-  for (let i=0;i<15;i++){const py=56+(i/14)*(th-72),ln0=(44+((i*37)%58))*(.48+a*.68);br(16,py,-.22+((i%5)-2)*.14,ln0,.34+a*.42);br(w-16,py,PI+.22+((i%5)-2)*.14,ln0,.34+a*.42);}
-  for (let i=0;i<4;i++){br(70+i*75,48,PI*.44+i*.08,(26+i*8)*a,.3+a*.3);br(w-70-i*75,48,PI*.56-i*.08,(26+i*8)*a,.3+a*.3);}
-  _c.save(); _c.strokeStyle='rgba(210,238,255,.2)'; _c.lineWidth=1.8; _c.setLineDash([7,6]); _c.beginPath(); _c.arc(w*.46,th+35,h*.43,PI*1.18,PI*1.82); _c.stroke(); _c.restore();
+  const a=cl(max(frost,ice*.92),.14,1), th=h*.55, rg=(c,al)=>`rgba(${c},${al})`;
+  const puff=(cx,cy,r0,r1,al)=>{const g=_c.createRadialGradient(cx,cy,r0,cx,cy,r1);g.addColorStop(0,rg('226,245,255',al));g.addColorStop(.52,rg('192,229,252',al*.46));g.addColorStop(1,rg('175,220,248',0));cir(cx,cy,r1,g);};
+  const halo=(x0,y0,x1,y1,rx,ry,rw,rh)=>{const g=_c.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,rg('220,244,255',.44+a*.32));g.addColorStop(.45,rg('188,228,252',a*.24));g.addColorStop(1,rg('180,224,250',0));rec(rx,ry,rw,rh,g);};
+  _c.save(); _c.beginPath(); _c.rect(0,40,w,th-40); _c.clip();
+  halo(0,0,w*.21,0,0,40,w*.22,th-40); halo(w,0,w*.79,0,w*.78,40,w*.22,th-40); halo(0,40,0,40+h*.12,0,40,w,h*.13);
+  for(let i=0;i<14;i++){
+    const py=54+(i/13)*(th-66), r=(56+((i*31)%44))*(.65+a*.45), al=(.2+((i*17)%10)*.018)*a;
+    puff(12+((i*13)%24),py,6,r,al); puff(w-12-((i*19)%24),py,6,r,al);
+    if(i<6){puff(58+i*54,48,4,42+((i*11)%24),al*.75); puff(w-58-i*54,48,4,42+((i*13)%24),al*.75);}
+  }
+  puff(w*.62,48,4,44,.22*a); puff(w*.62,th-8,6,48,.24*a);
+  const flk=(x0,y0,ang,len,al)=>{const mx=x0+cos(ang)*len*.52+sin(ang)*len*.1,my=y0+sin(ang)*len*.52-cos(ang)*len*.1,x1=x0+cos(ang)*len,y1=y0+sin(ang)*len;_c.strokeStyle=rg('238,250,255',al);_c.lineWidth=.9;_c.beginPath();_c.moveTo(x0,y0);_c.quadraticCurveTo(mx,my,x1,y1);_c.stroke();for(let k=.35;k<=.8;k+=.22){const bx=x0+(x1-x0)*k,by=y0+(y1-y0)*k,sb=len*(.26-k*.1);ln(bx,by,bx+cos(ang+.52)*sb,by+sin(ang+.52)*sb,rg('238,250,255',al*.65),.65);ln(bx,by,bx+cos(ang-.52)*sb,by+sin(ang-.52)*sb,rg('238,250,255',al*.65),.65);}};
+  for(let i=0;i<11;i++){const py=62+(i/10)*(th-84),ln0=(26+((i*29)%30))*(.55+a*.52);flk(18,py,-.28+((i%5)-2)*.18,ln0,.18+a*.22);flk(w-18,py,PI+.28+((i%5)-2)*.18,ln0,.18+a*.22);}
+  for(let i=0;i<38;i++){const sd=i%2?w-18-((i*43)%135):18+((i*47)%135),sy=52+((i*89)%(th-64));cir(sd,sy,.9+(i%3)*.55,rg('244,252,255',(.22+(i%4)*.1)*a));}
+  _c.strokeStyle=rg('210,238,255',.16); _c.lineWidth=1.5; _c.setLineDash([8,7]); _c.beginPath(); _c.arc(w*.46,th+35,h*.43,PI*1.18,PI*1.82); _c.stroke(); _c.restore();
 }
 
 let _c;

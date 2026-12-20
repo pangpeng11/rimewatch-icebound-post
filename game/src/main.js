@@ -92,7 +92,7 @@ export class RimewatchGame {
     const st=createFlightState(g.sortie,g.campaign.loadout,g.campaign.fleet[g.sortie.airframe.id]);
     if (mode==='hangar') {
       const hx=-4110, hz=4600, hy=48*.3048+2.05; g.hangar.position.set(hx,hy,hz); g.hangar.rotation.y=0;
-      Object.assign(st,{x:hx+3.4,y:hy+.08,z:hz+.8,yawRad:-.58,pitchRad:.01,rollRad:0,throttle:0,iceLoad:g.sortie.startState.initialIce,landingLights:false});
+      Object.assign(st,{x:hx+2.9,y:hy+.08,z:hz-2.9,yawRad:-.56,pitchRad:.01,rollRad:0,throttle:0,iceLoad:g.sortie.startState.initialIce,landingLights:false});
       g.flightState=st; g.syncHangarVisuals();
     } else if (mode==='title'||mode==='book') {
       const d=g.sortie.destStrip;
@@ -150,18 +150,18 @@ export class RimewatchGame {
   updateCamera() {
     const g=this, st=g.flightState, cam=g.camera; if (!st) return;
     setAircraftCockpitMode(g.aircraft,g.mode==='flight'&&g.cameraMode==='cockpit');
-    if (g.mode==='hangar') { const p=g.hangar.position; cam.position.set(p.x+1.8,p.y+3,p.z-16.4); cam.lookAt(p.x+.2,p.y+.55,p.z+2.2); return; }
+    if (g.mode==='hangar') { const p=g.hangar.position; cam.position.set(p.x+2.6,p.y+5.2,p.z-18.4); cam.lookAt(p.x+.8,p.y+.5,p.z+2.2); return; }
     const sY=sin(st.yawRad), cY=cos(st.yawRad);
     if (g.cameraMode==='cockpit') { const ex=st.x-cY*.25-sY*.55, ey=st.y+.48, ez=st.z-sY*.25+cY*.55; cam.position.set(ex,ey,ez); cam.lookAt(ex+sY*cos(st.pitchRad)*240,ey+sin(st.pitchRad-.04)*240,ez-cY*cos(st.pitchRad)*240); cam.rotateZ(-st.rollRad*.32); return; }
     if (g.cameraMode==='orbit') { const oy=g.input.orbitYaw+st.yawRad, op=g.input.orbitPitch; cam.position.set(st.x-sin(oy)*cos(op)*21,st.y+sin(op)*21+2.5,st.z+cos(oy)*cos(op)*21); cam.lookAt(st.x,st.y+.8,st.z); return; }
-    const cov=g.coverCameraAngle, bk=cov?16:17.5, sd=cov?5.6:0, up=cov?5.8:4.5;
-    cam.position.set(st.x-sY*bk+cY*sd,st.y+up,st.z+cY*bk+sY*sd); cam.lookAt(st.x+sY*(cov?92:26)-cY*(cov?10:0),st.y+(cov?-12.5:.6),st.z-cY*(cov?92:26)-sY*(cov?10:0));
+    const cov=g.coverCameraAngle, bk=cov?16.6:17.5, sd=cov?3.4:0, up=cov?5.9:4.5;
+    cam.position.set(st.x-sY*bk+cY*sd,st.y+up,st.z+cY*bk+sY*sd); cam.lookAt(st.x+sY*(cov?95:26)+cY*(cov?10:0),st.y+(cov?-10.8:.6),st.z-cY*(cov?95:26)+sY*(cov?10:0));
   }
 
   projectWorldAnchors(w, h) {
     const g=this; if (!g.showCoverBanner||!g.flightState) return [];
-    const list=[...(g.world.guidanceAnchors||[])], d=g.sortie.destStrip;
-    list.push({x:d.x,y:d.elevFt*.3048+30,z:d.z,label:`RWY ${String(round(d.headingDeg/10)).padStart(2,'0')} · ${d.name.toUpperCase()}`,color:'#ffd166',kind:'rwy'});
+    const list=[...(g.world.guidanceAnchors||[])], d=g.sortie.destStrip, r=(d.headingDeg*Math.PI)/180;
+    list.push({x:d.x+sin(r)*210+cos(r)*65,y:d.elevFt*.3048+44,z:d.z-cos(r)*210+sin(r)*65,label:`RWY ${String(round(d.headingDeg/10)).padStart(2,'0')} · ${d.name.toUpperCase()}`,color:'#ffd166',kind:'rwy'});
     g.camera.updateMatrixWorld(); const v=new TH.Vector3();
     return list.map((a)=>{v.set(a.x,a.y,a.z).project(g.camera);return {...a,visible:v.z>-1&&v.z<1,sx:(v.x*.5+.5)*w,sy:(-v.y*.5+.5)*h};});
   }
