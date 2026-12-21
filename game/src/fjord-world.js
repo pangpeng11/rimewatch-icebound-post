@@ -7,7 +7,7 @@ const {PI,sin,cos,abs,min,max,pow,hypot,floor}=Math, FT_M=.3048, UP=new Vector3(
 
 export function createFjordWorld(scene) {
   const wg=new Group(); scene.add(wg);
-  const hemiLight=new TH.HemisphereLight(0xb8d8f7,0x2e435c,1.24), sunLight=new TH.DirectionalLight(0xffd6a0,1.72), fill=new TH.DirectionalLight(0x78aadf,.62);
+  const hemiLight=new TH.HemisphereLight(0xd6ecff,0x54708c,1.5), sunLight=new TH.DirectionalLight(0xffd9a0,2.05), fill=new TH.DirectionalLight(0x9cc8f2,.8);
   sunLight.position.set(1600,1000,1200); fill.position.set(-1400,750,-1200); scene.add(hemiLight,sunLight,fill);
 
   const skyMesh=new Mesh(new Sph(17500,24,16),new MeshBasicMaterial({side:TH.BackSide,vertexColors:true,fog:false}));
@@ -19,7 +19,7 @@ export function createFjordWorld(scene) {
   const pos=tGeo.attributes.position; for(let i=0;i<pos.count;i++) pos.setY(i,sampleTerrainHeight(pos.getX(i),pos.getZ(i)));
   tGeo.computeVertexNormals();
   const nrm=tGeo.attributes.normal, cols=new Float32Array(pos.count*3);
-  const [cDark,cMid,cVal,cFr,cSn,tmp]=[0x182230,0x32465c,0x253b4e,0x88a4c0,0xdcebf7,0].map((c)=>new Color(c));
+  const [cDark,cMid,cVal,cFr,cSn,tmp]=[0x2c4258,0x55708c,0x3d5f78,0x9db8d2,0xe8f2fb,0].map((c)=>new Color(c));
   for(let i=0;i<pos.count;i++){
     const h=pos.getY(i), ny=nrm.getY(i), n=sin(pos.getX(i)*2e-3+pos.getZ(i)*1.7e-3)*.5+.5;
     if(h<14) tmp.copy(cDark); else if(ny<.87) tmp.copy(cDark).lerp(cMid,min(1,(ny-.32)*1.85));
@@ -29,7 +29,7 @@ export function createFjordWorld(scene) {
   tGeo.setAttribute('color',new BufferAttribute(cols,3));
   wg.add(new Mesh(tGeo,new MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:.06,flatShading:true})));
 
-  const waterMat=std(0x07192e,.86,{metalness:.04}); wg.add(mk(new Pln(SIZE,SIZE),waterMat,0,0,0,-PI/2));
+  const waterMat=std(0x0f4d78,.8,{metalness:.04}); wg.add(mk(new Pln(SIZE,SIZE),waterMat,0,0,0,-PI/2));
   const floeIm=new InstancedMesh(new Cyl(1,1.12,.55,6),std(0xd8edf8,.5),165); let fi=0;
   for(let i=0;i<620&&fi<165;i++){const [fx,fz]=hashXZ(i,16500); if(sampleTerrainHeight(fx,fz)<-4){const r=10+(i%7)*5.2; setIm(floeIm,fi++,fx,.25,fz,i*1.1,r,1,r*.72);}}
   floeIm.count=fi; floeIm.instanceMatrix.needsUpdate=true; wg.add(floeIm);
@@ -41,11 +41,11 @@ export function createFjordWorld(scene) {
   return {worldGroup:wg,hemiLight,sunLight,skyMesh,sunDisc,auroraMesh,auroraMat,waterMat,cloudGroup,snowShafts,snowField,boats,rabbitLights,windsocks,papiLights,missionGroup,guidanceGroup,guidanceAnchors:[],waypointMeshes:[],chuteMeshes:[],activeFront:null};
 }
 
-export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie, show = false) {
+export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie, show = false, ringOnly = false) {
   const gg=world.guidanceGroup; while(gg.children.length) gg.remove(gg.children[0]); world.guidanceAnchors=[];
   if(!show||!st||st.onGround) return;
 
-  if(stallPts&&stallPts.length>5){
+  if(!ringOnly&&stallPts&&stallPts.length>5){
     const stalling=stallPts.some((p)=>p.stalling), rMat=bas(stalling?0xff3d36:0xffae34,.95), gMat=bas(stalling?0xff8470:0xffcf70,.96);
     for(let i=3;i<stallPts.length-1;i++){
       if(i%2===0&&i<stallPts.length-2) continue;
@@ -58,7 +58,15 @@ export function updateGuidanceAndStallCurve(world, st, stallPts, dilemma, sortie
     gg.add(head); world.guidanceAnchors.push({x:end.x,y:end.y+16,z:end.z,label:stalling?'NO-ACTION · 6s STALL':`NO-ACTION 6s · ${end.marginKt>=0?'+':''}${Math.round(end.marginKt)}KT MGN`,color:stalling?'#ff5c54':'#ffbe4d',kind:'stall'});
   }
 
-  if(dilemma?.active&&dilemma.options?.length===3){
+  if(dilemma?.options?.length===3){
+    // Escape/final guidance gate: a real 3D ring on the path to the selected
+    // escape target (or the destination strip on final), flown through in game.
+    const sel=dilemma.options.find((o)=>o.key===dilemma.selectedKey), tx=sel?sel.targetX:sortie.destStrip.x, tz=sel?sel.targetZ:sortie.destStrip.z;
+    const tAlt=(sel?sel.targetAltFt:sortie.destStrip.elevFt+120)*FT_M, dx=tx-st.x, dz=tz-st.z, dist=max(1,hypot(dx,dz)), rd=min(340,max(120,dist*.42)), rr=min(32,max(12,rd*.085));
+    const ring=mk(new TH.TorusGeometry(rr,rr*.05,8,36),bas(sel?sel.color:0xffbe4d,.92),st.x+dx/dist*rd,max(sampleTerrainHeight(st.x+dx/dist*rd,st.z+dz/dist*rd)+20,st.y+(tAlt-st.y)*(rd/dist)),st.z+dz/dist*rd);
+    ring.lookAt(st.x,st.y,st.z); ring.scale.setScalar(1+.05*sin(st.elapsedSec*4)); gg.add(ring);
+  }
+  if(!ringOnly&&dilemma?.active&&dilemma.options?.length===3){
     const fx=sin(st.yawRad), fz=-cos(st.yawRad), rx=cos(st.yawRad), rz=sin(st.yawRad), ox=st.x+fx*104, oy=st.y+3, oz=st.z+fz*104;
     const pt=(df,dr,dy)=>new Vector3(ox+fx*df+rx*dr,oy+dy,oz+fz*df+rz*dr);
     [
@@ -104,7 +112,7 @@ export function applyWeatherFrontVisuals(w, scene, f) {
   }
   skyMesh.geometry.setAttribute('color',new BufferAttribute(cols,3));
   const el=f.sunElevDeg*PI/180, az=f.sunAzimDeg*PI/180, sx=sin(az)*cos(el)*13500, sy=sin(el)*13500, sz=-cos(az)*cos(el)*13500;
-  sunLight.position.set(sx,sy,sz); sunLight.color.set(f.sunColorHex); sunLight.intensity=1.78-f.darkFactor*.65; hemiLight.intensity=1.24-f.darkFactor*.35;
+  sunLight.position.set(sx,sy,sz); sunLight.color.set(f.sunColorHex); sunLight.intensity=2.1-f.darkFactor*.7; hemiLight.intensity=1.55-f.darkFactor*.4;
   sunDisc.position.set(sx*.95,sy*.95,sz*.95); sunDisc.lookAt(0,0,0); sunDisc.material.color.set(f.sunColorHex); sunDisc.visible=f.darkFactor<.42;
   auroraMat.opacity=min(.96,f.auroraStrength*1.65); auroraMesh.visible=f.auroraStrength>.05;
   scene.fog=new TH.FogExp2(f.fogHex,1/max(4600,f.visibilityM*1.8)); scene.background=new Color(f.fogHex);
@@ -141,8 +149,8 @@ export function updateWorldAnimation(w, st, cam, dt, t) {
 }
 
 function buildAllFjordStrips(parent, rabbits, windsocks, papis) {
-  const mats={paved:std(0x1b222b,.86),gravel:std(0x3a342e,.88),snow:std(0xa8bfd4,.72),water:bas(0x144b70,.45)};
-  const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(3.1,8,8), rSph=new Sph(3.8,8,8);
+  const mats={paved:std(0x1e2733,.86),gravel:std(0x55483a,.88),snow:std(0xc4d9ec,.72),water:bas(0x1a6a9c,.5)};
+  const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(1.8,8,8), rSph=new Sph(2,8,8);
   const edges=[], greens=[], reds=[];
   for(const s of FJORD_STRIPS){
     const g=new Group(), wat=s.surface==='water', y=wat?.35:s.elevFt*FT_M+.35, rW=wat?54:36, L=s.lengthM;
@@ -163,11 +171,11 @@ function buildAllFjordStrips(parent, rabbits, windsocks, papis) {
     for(let i=0;i<12;i++){const al=-L*.48+(i/11)*L*.96; for(const sd of [-1,1]){const cr=sd*rW*.6; edges.push([s.x+sR*al+cR*cr,y+2.6,s.z-cR*al+sR*cr]);}}
     for(let k=-2;k<=2;k++){const cr=k*6.8; greens.push([s.x-sR*L*.5+cR*cr,y+2.8,s.z+cR*L*.5+sR*cr]); reds.push([s.x+sR*L*.5+cR*cr,y+2.6,s.z-cR*L*.5+sR*cr]);}
   }
-  [[edges,aM,3.5],[greens,gM,3.9],[reds,rM,3.2]].forEach(([pts,mat,rad])=>{const im=new InstancedMesh(new Sph(rad,6,6),mat,pts.length); pts.forEach((p,i)=>im.setMatrixAt(i,_m.makeTranslation(p[0],p[1],p[2]))); im.instanceMatrix.needsUpdate=true; parent.add(im);});
+  [[edges,aM,1.6],[greens,gM,1.8],[reds,rM,1.5]].forEach(([pts,mat,rad])=>{const im=new InstancedMesh(new Sph(rad,6,6),mat,pts.length); pts.forEach((p,i)=>im.setMatrixAt(i,_m.makeTranslation(p[0],p[1],p[2]))); im.instanceMatrix.needsUpdate=true; parent.add(im);});
 }
 
 function buildInstancedForestAndHarbours(parent) {
-  const MAX=740, pineIm=new InstancedMesh(new Cone(5.2,18,6),std(0x132c26,.92,{flatShading:true}),MAX), capIm=new InstancedMesh(new Cone(3.2,6.2,6),std(0xcbe0f0,.84,{flatShading:true}),MAX);
+  const MAX=740, pineIm=new InstancedMesh(new Cone(5.2,18,6),std(0x1d4a3a,.92,{flatShading:true}),MAX), capIm=new InstancedMesh(new Cone(3.2,6.2,6),std(0xcbe0f0,.84,{flatShading:true}),MAX);
   let ti=0;
   for(let i=0;i<3400&&ti<MAX;i++){
     const tx=(((i*2246822519)%1e4)/1e4-.5)*17500, tz=(((i*3266489917)%1e4)/1e4-.5)*17500, h=sampleTerrainHeight(tx,tz);

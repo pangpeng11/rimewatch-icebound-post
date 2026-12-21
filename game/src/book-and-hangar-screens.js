@@ -1,8 +1,8 @@
 // Campaign UI Screens: Title, Sortie Book (Fjord Map + 12 Jobs + 4 Front Mini-Profiles + 5
 // Fleet Silhouettes), Hangar Loadout (MTOW Bars + Boot Wear Tradeoff), Debrief, Pause & Help.
-import { FJORD_STRIPS, JOB_KINDS, AIRFRAMES, START_STATES, SORTIE_CATALOG_STATS, encodeSortieId } from './sortie-generator.js';
+import { FJORD_STRIPS, JOB_KINDS, AIRFRAMES, START_STATES, SORTIE_CATALOG_STATS, encodeSortieId, decodeSortie } from './sortie-generator.js';
 import { WEATHER_FRONTS } from './icing-and-layers.js';
-import { computeLoadoutPerformance, getCampaignMedalTotals } from './campaign-and-loadout.js';
+import { computeLoadoutPerformance, getCampaignMedalTotals, nextSortieId } from './campaign-and-loadout.js';
 
 export function renderScreenOverlay(root, mode, data, actions) {
   if (mode === 'flight') { root.innerHTML = ''; root.style.pointerEvents = 'none'; return; }
@@ -29,7 +29,7 @@ export function renderHangarLoadout(root, { campaign: c, sortie: s }, actions) {
   const p=computeLoadoutPerformance(s,c.loadout,c), {loadout:lo}=p, af=s.airframe, f=s.front, d=s.destStrip, pct=(v)=>min(100,(v/af.maxGrossKg)*100).toFixed(1);
   const meter=(lbl,sub,k,lo0,hi,stp,val,col)=>`<div class="r-mb"><div class="r-mh"><b>${lbl}</b><span>${sub}</span></div><div class="r-mc"><button class="r-st" data-k="${k}" data-d="${-stp}">−</button><div class="r-mt"><div class="r-mf" style="width:${max(4,min(100,((val-lo0)/max(1,hi-lo0))*100)).toFixed(1)}%;background:${col}"></div><input type="range" min="${lo0}" max="${hi}" step="${stp}" value="${val}" data-l="${k}"/></div><button class="r-st" data-k="${k}" data-d="${stp}">+</button></div></div>`;
   root.innerHTML=`<div class="r-sc">${topBar('EVERY KILO FIGHTS THE ICE.',`DAY ${c.day} · PURSE ${fmt(c.purseKr)} KR`,`SORTIE #${s.id} · ${s.job.name.toUpperCase()} → ${d.name} (${s.distNm.toFixed(1)} NM)`,bt('','go-book','← SORTIE BOOK')+bt(' r-bp','launch-now',p.overweight?'OVERWEIGHT · TRIM':s.surfaceMismatch?'LAUNCH · SURFACE WARN →':'LAUNCH SORTIE →',p.overweight))}<div class="r-hl">
-    <div class="r-hlb"><div class="r-at"><div class="r-kk">${af.role.toUpperCase()}</div><div class="r-bn">${af.name}</div><div class="r-mu">${af.deiceLabel} · ${s.startState.short}</div>${s.surfaceMismatch?`<div class="r-sw">⚠ SURFACE MISMATCH · ${af.surfaces.join('/').toUpperCase()} ONLY (DEST ${d.code} IS ${d.surface.toUpperCase()})</div>`:''}</div><div class="r-fm">${ph(`FORECAST: ${f.name.toUpperCase()}`)}${buildForecastBandHtml(f)}</div></div>
+    <div class="r-hlb"><div class="r-at"><div class="r-kk">${af.role.toUpperCase()}</div><div class="r-bn">${af.name}</div><div class="r-mu">${af.deiceLabel} · ${s.startState.short}</div><div class="r-mu">NEXT AFTER THIS: ${decodeSortie(nextSortieId(s)).job.name} → ${decodeSortie(nextSortieId(s)).destStrip.name}</div>${s.surfaceMismatch?`<div class="r-sw">⚠ SURFACE MISMATCH · ${af.surfaces.join('/').toUpperCase()} ONLY (DEST ${d.code} IS ${d.surface.toUpperCase()})</div>`:''}</div><div class="r-fm">${ph(`FORECAST: ${f.name.toUpperCase()}`)}${buildForecastBandHtml(f)}</div></div>
     <aside class="r-hc">
       ${ph('MTOW WEIGHT & STALL TRADE',`${p.grossWeightKg} / ${p.maxGrossKg} KG`)}
       <div class="r-mw${p.overweight?' ov':''}">${[[af.emptyKg,'#4a5d73'],[lo.fuelKg,'#f2b63d'],[lo.cargoKg,'#ef5a24'],[p.fluidKg,'#46d4ff']].map(([v,col])=>`<div style="width:${pct(v)}%;background:${col}"></div>`).join('')}</div>
@@ -53,10 +53,60 @@ function renderTitleScreen(root, { campaign: c, sortie: s }, actions) {
   modal(root,`NORDFJORD WINTER AIR SERVICE · DAY ${c.day}`,`<h1 class="r-lg">RIMEWATCH</h1><div class="r-tg">THE ICE IS FLYING THE PLANE.</div><p class="r-ld">Wing rime raises stall speed inside freezing cloud layers. Fire pneumatic de-ice boots to buy time, then decide: descend to warm air, climb through the tops, or divert.</p><div class="r-row">${bt(' r-bp','go-hangar',`FLY SORTIE #${s.id} (${s.destStrip.code})`)}${bt(' r-ba','go-book',`SORTIE BOOK (${fmt(st.totalSorties)})`)}${bt('','go-help','CONTROLS')}</div><div class="r-sb">${[[fmt(st.totalSorties),'SORTIES'],[st.strips,'STRIPS'],[st.jobs,'JOBS'],[st.airframes,'AIRCRAFT'],[st.fronts,'FRONTS'],[`${t.earned}/${fmt(st.totalMedals)}`,'MEDALS']].map(([v,l])=>`<span><b>${v}</b> ${l}</span>`).join('')}</div>`,actions);
 }
 
-function renderDebriefScreen(root, { sortie: s, debrief: d }, actions) {
+function renderDebriefScreen(root, { campaign: c, sortie: s, debrief: d }, actions) {
   if(!d)return;
-  const col=['#ff5e52','#e3965b','#d6e3f0','#ffd24d'][d.medal]||(d.phase==='DIVERTED'?'#5ee0ff':'#ff5e52');
-  modal(root,`SORTIE #${s.id} DEBRIEF · ${s.job.name.toUpperCase()} · ${s.destStrip.name.toUpperCase()}`,`<h2 style="color:${col};margin:4px 0 6px;font-size:30px">${d.medalLabel}</h2><div class="r-dr">${d.outcomeReason}</div><div class="r-pg" style="margin:14px 0">${kpi('JOB DISCIPLINE',d.discipline.detail,d.discipline.passed?'good':'warn')}${kpi('PEAK WING ICE / BOOTS',`${d.peakIcePct}% · ${d.bootsUsed} CYCLES`)}${kpi('BOOT HEALTH LEFT',`${d.bootHealthAfter}% (PERSISTS)`)}${kpi('NET PAYOUT / PURSE',`${d.netPay>=0?'+':''}${d.netPay} KR → ${d.purseAfter} KR`,d.netPay>=0?'good':'bad')}${kpi('ICE REPORT LAYERS',`${d.layersCount}/3 (+${d.iceReportBonus} KR)`)}${kpi('FUEL LEFT / PEAK G',`${d.fuelLeftKg} KG · ${d.maxGLoad.toFixed(2)} G`)}</div><div class="r-row">${bt(' r-bp','go-book','NEXT DAY · SORTIE BOOK')}${bt(' r-ba','go-hangar','HANGAR & REPAIRS')}${bt('','refly','REFLY SORTIE')}</div>`,actions);
+  const col=['#ff5e52','#e3965b','#d6e3f0','#ffd24d'][d.medal]||'#5ee0ff', nx=decodeSortie(d.nextSortieId||s.id);
+  const asym=d.bootHealthAfter<80?max(2,rnd((86-d.bootHealthAfter)*.22)):0;
+  root.innerHTML=`<div class="r-sc" style="background:linear-gradient(180deg,rgba(10,24,40,.55),rgba(6,13,22,.88))">${topBar('DEBRIEF',`SORTIE #${s.id} · ${s.job.name.toUpperCase()} → ${s.destStrip.name.toUpperCase()}`,`DAY ${d.dayAfter||c.day} · PURSE ${fmt(d.purseAfter)} KR`,bt('','go-book','SORTIE BOOK')+bt('','refly','REFLY'))}
+  <div style="flex:1;display:grid;grid-template-columns:308px 1fr;gap:12px;min-height:0">
+    <section class="r-pn" style="align-items:center;text-align:center;justify-content:center">
+      <div class="r-kk">GRADE · ${d.medalLabel}</div>
+      <div style="font:900 190px/.95 var(--sf);color:${col};text-shadow:0 6px 34px #000">${d.grade||'—'}</div>
+      <div class="r-dr" style="align-self:stretch">${d.outcomeReason}</div>
+      <div style="font:900 19px monospace;color:#6ef2b8;white-space:nowrap;margin-top:12px">${d.netPay>=0?'+':''}${d.netPay} KR → PURSE ${fmt(d.purseAfter)} KR</div>
+      <div class="r-mu">PAY ${d.grossPay} + ICE REPORT ${d.iceReportBonus} − COST ${d.consumableCostKr}${d.repairPenalty?` − REPAIR ${d.repairPenalty}`:''} KR</div>
+      <div style="margin-top:14px;padding:10px;background:#142a40d9;border-left:3px solid var(--amb);border-radius:5px;align-self:stretch;text-align:left">
+        <b style="color:var(--amb)">DAY ${d.dayAfter||c.day} · NEXT SORTIE #${nx.id}</b><br><span style="font-size:16px">${nx.job.name} → ${nx.destStrip.name}</span><br><span class="r-mu">${nx.airframe.name} · ${nx.front.name} · pay ~${nx.payEstimate} KR</span>
+      </div>
+      <div class="r-row" style="justify-content:center">${bt(' r-bp','next-sortie','NEXT SORTIE · HANGAR →')}${bt(' r-ba','go-hangar','HANGAR & REPAIRS')}</div>
+    </section>
+    <section class="r-pn">
+      ${ph('TOUCHDOWN AUDIT',`${s.destStrip.code} RWY ${String(rnd(s.destStrip.headingDeg/10)).padStart(2,'0')} · ${s.destStrip.lengthM}M ${s.destStrip.surface.toUpperCase()}`)}
+      <div class="r-pg" style="grid-template-columns:repeat(4,1fr)">
+        ${kpi('SINK AT TOUCHDOWN',`${d.touchdownFpm} FPM`,d.touchdownFpm<=260?'good':d.touchdownFpm<=420?'warn':'bad')}
+        ${kpi('CENTERLINE',`${abs(d.touchdownCenterM)} M ${d.touchdownCenterM<0?'LEFT':d.touchdownCenterM>0?'RIGHT':'DEAD ON'}`,abs(d.touchdownCenterM)<=9?'good':'warn')}
+        ${kpi('TOUCHDOWN SPEED',`${d.touchdownKt} KT`)}
+        ${kpi('PEAK WING ICE',`${d.peakIcePct}% · ${d.bootsUsed} BOOT CYC`,d.peakIcePct>=55?'warn':'')}
+      </div>
+      ${ph('FLIGHT RECORDER · ALT / SPEED / WING ICE',`PEAK ICE ${d.peakIcePct}% · ${d.layersCount}/3 LAYERS LOGGED`,10)}
+      ${recorderSvg(d)}
+      <div class="r-pg" style="margin-top:10px">
+        ${kpi('JOB DISCIPLINE',d.discipline.detail,d.discipline.passed?'good':'warn')}
+        ${kpi('FUEL LEFT / PEAK G',`${d.fuelLeftKg} KG · ${d.maxGLoad.toFixed(2)} G`)}
+      </div>
+      <div style="margin-top:auto;padding:12px;background:#18283aeb;border:1.5px solid var(--amb);border-radius:9px">
+        <b style="font:900 13px monospace" class="${d.bootHealthAfter<80?'warn':'good'}">BOOTS ${d.bootHealthAfter}% — THE WEAR FLIES TOMORROW</b>
+        <div style="margin-top:4px">${d.bootRepairCostKr?`REPATCH in hangar <b>−${d.bootRepairCostKr} KR</b> for full cycles and even shed, or <b>FLY PATCHED free</b>: −1 cycle, ${asym}° asymmetric shed roll to hold.`:'Boots sound: full cycles, even shed next sortie.'}</div>
+      </div>
+    </section>
+  </div></div>`;
+  bindActions(root,actions);
+}
+
+function recorderSvg(d) {
+  const rec=d.recorder||[]; if(rec.length<2) return '<div class="r-mu">No recorder trace this sortie.</div>';
+  const W=760,H=190,peakAlt=max(...rec.map((p)=>p[0]),100),peakKt=max(...rec.map((p)=>p[1]),80);
+  const line=(k,peak)=>rec.map((p,i)=>`${(i/(rec.length-1)*W).toFixed(0)},${(H-14-(p[k]/peak)*(H-34)).toFixed(0)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:318px;background:#0b1a2b;border:1px solid var(--ln);border-radius:8px">
+    ${[.25,.5,.75].map((f)=>`<line x1="0" y1="${H*f}" x2="${W}" y2="${H*f}" stroke="#6eafdf2e"/>`).join('')}
+    <polyline points="${line(0,peakAlt)}" fill="none" stroke="#ffbe55" stroke-width="3"/>
+    <polyline points="${line(1,peakKt)}" fill="none" stroke="#5ee0ff" stroke-width="3"/>
+    <polyline points="${line(2,100)}" fill="none" stroke="#ff7c73" stroke-width="3"/>
+    <text x="12" y="22" fill="#ffbe55" font="900 14px monospace">ALT peak ${fmt(peakAlt)} FT</text>
+    <text x="252" y="22" fill="#5ee0ff" font="900 14px monospace">SPEED peak ${peakKt} KT</text>
+    <text x="492" y="22" fill="#ff7c73" font="900 14px monospace">ICE peak ${d.peakIcePct}%</text>
+    <text x="12" y="${H-4}" fill="#95b6cf" font="700 11px monospace">ICING DESCENT → BOOTS → FINAL → TOUCHDOWN ${d.touchdownFpm} FPM</text>
+  </svg>`;
 }
 
 function renderPauseScreen(root, { sortie: s }, actions) {
@@ -89,7 +139,7 @@ function buildForecastBandHtml(f) {
   return `<div class="r-fbx"><div class="r-fbw">${inv<100?`<div class="r-fw" style="bottom:${inv.toFixed(1)}%;height:${(100-inv).toFixed(1)}%">WARM INVERSION +${f.aloftTempC.toFixed(0)}°C</div>`:''}<div class="r-fic" style="bottom:${ib}%;height:${ih}%">ICING ${f.icingBaseFt}–${f.icingTopFt} FT · ${f.icingPeakTempC.toFixed(0)}°C</div>${wh?`<div class="r-fw" style="bottom:0;height:${wh}%;background:#34d8946b;color:#c2ffe3">WARM VALLEY +${f.surfaceTempC.toFixed(0)}°C</div>`:''}</div><div class="r-fme">Wind ${f.windDirDeg}°/${f.windKt}kt (G${f.gustKt}) · Vis ${(f.visibilityM/1e3).toFixed(1)}km · ${f.short}</div></div>`;
 }
 
-const {min,max,round:rnd}=Math, on=(v)=>v?' on':'', fmt=(n)=>n.toLocaleString('en-US');
+const {min,max,abs,round:rnd}=Math, on=(v)=>v?' on':'', fmt=(n)=>n.toLocaleString('en-US');
 const ph=(l,r='',mt=0)=>`<div class="r-ph"${mt?` style="margin-top:${mt}px"`:''}>${l}${r?`<span>${r}</span>`:''}</div>`;
 const bt=(c,a,t,dis)=>`<button class="r-b${c}" data-a="${a}"${dis?' disabled':''}>${t}</button>`;
 const topBar=(b,id,dm,acts)=>`<div class="r-tb"><div><span class="r-bd">${b}</span><span class="r-pid">${id}</span><span class="r-pdm">${dm}</span></div><div class="r-ta">${acts}</div></div>`;

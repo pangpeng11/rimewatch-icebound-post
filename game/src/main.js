@@ -19,7 +19,7 @@ export class RimewatchGame {
     const g=this, $=(id)=>document.getElementById(id);
     g.canvas3d=$('viewport'); g.hudCanvas=$('hud-canvas'); g.hudCtx=g.hudCanvas.getContext('2d'); g.screenRoot=$('screen-root');
     g.renderer=new TH.WebGLRenderer({canvas:g.canvas3d,antialias:true,powerPreference:'high-performance'});
-    g.renderer.setPixelRatio(min(window.devicePixelRatio||1,2)); g.renderer.toneMapping=TH.ACESFilmicToneMapping; g.renderer.toneMappingExposure=1.12;
+    g.renderer.setPixelRatio(min(window.devicePixelRatio||1,2)); g.renderer.toneMapping=TH.ACESFilmicToneMapping; g.renderer.toneMappingExposure=1.24;
     g.scene=new TH.Scene(); g.camera=new TH.PerspectiveCamera(58,1.6,.3,22e3);
     g.world=createFjordWorld(g.scene); g.hangar=buildHangarDiorama(); g.scene.add(g.hangar);
     g.audio=new AudioEngine(); g.campaign=loadCampaign(); g.sortie=decodeSortie(g.campaign.selectedSortieId);
@@ -46,7 +46,7 @@ export class RimewatchGame {
     g.actions={
       'go-book':()=>g.enterMode('book'), 'go-hangar':()=>g.enterMode('hangar'),
       'go-help':()=>g.enterMode(g.mode==='help'?g.prevModeBeforeHelp:'help'), 'close-help':()=>g.enterMode(g.prevModeBeforeHelp),
-      'launch-now':()=>g.launchSortie(false), refly:()=>g.launchSortie(false), resume:()=>g.togglePause(),
+      'launch-now':()=>g.launchSortie(false), refly:()=>g.launchSortie(false), resume:()=>g.togglePause(), 'next-sortie':()=>{if(g.debrief?.nextSortieId)g.campaign.selectedSortieId=g.debrief.nextSortieId;g.enterMode('hangar');},
       'random-sortie':()=>{g.campaign.selectedSortieId=1+Math.floor(Math.random()*SORTIE_CATALOG_STATS.totalSorties);g.refreshSortie();g.renderUi();},
       'repair-boots':()=>{const r=applyBootRepair(g.campaign,g.sortie.airframe.id);g.audio.playTone(r.ok?720:280,.12);g.toast(r.msg);g.syncHangarVisuals();g.renderUi();},
       'fly-patched':()=>{g.campaign.flyPatched=true;sv();g.audio.playTone(460,.08);g.toast('FLYING PATCHED · KEEP PURSE, EXPECT ASYM SHED');g.renderUi();},
@@ -116,10 +116,10 @@ export class RimewatchGame {
 
   refreshGuidance3d() {
     const g=this, st=g.flightState;
-    if(!st||st.onGround||g.cameraMode==='cockpit') return updateGuidanceAndStallCurve(g.world,null,null,null,null,false);
-    const show=Boolean(g.lastDilemma?.active);
-    g.lastStallPts=show?projectStallSinkTrajectory(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,6):null;
-    updateGuidanceAndStallCurve(g.world,st,g.lastStallPts,g.lastDilemma,g.sortie,show);
+    if(!st||st.onGround) return updateGuidanceAndStallCurve(g.world,null,null,null,null,false);
+    const show=Boolean(g.lastDilemma?.active)||g.cameraMode==='cockpit';
+    g.lastStallPts=show&&g.cameraMode!=='cockpit'?projectStallSinkTrajectory(st,g.sortie,FJORD_STRIPS,sampleTerrainHeight,6):null;
+    updateGuidanceAndStallCurve(g.world,st,g.lastStallPts,g.lastDilemma,g.sortie,show,g.cameraMode==='cockpit');
   }
 
   handleDeice(){if(this.mode!=='flight'||this.paused||!this.flightState)return;const r=triggerDeiceCycle(this.flightState,this.sortie.airframe);if(r.activated){this.audio.playBootCycleAndIceCrack();this.toast(`DE-ICE FIRED · ${r.reason}`);}else{this.audio.playTone(240,.14);this.toast(r.reason);}}
@@ -150,12 +150,12 @@ export class RimewatchGame {
   updateCamera() {
     const g=this, {flightState:st,camera:cam,mode,cameraMode:cm}=g; if(!st) return;
     setAircraftCockpitMode(g.aircraft,mode==='flight'&&cm==='cockpit');
-    if(mode==='hangar'){const p=g.hangar.position;cam.position.set(p.x+2.6,p.y+5.2,p.z-18.4);cam.lookAt(p.x+.8,p.y+.5,p.z+2.2);return;}
+    if(mode==='hangar'){const p=g.hangar.position;cam.position.set(p.x+1.8,p.y+4.7,p.z-16.4);cam.lookAt(p.x+1.1,p.y+.2,p.z+1.6);return;}
     const sY=sin(st.yawRad), cY=cos(st.yawRad), {x,y,z,pitchRad:pr,rollRad:rr}=st;
     if(cm==='cockpit'){const ex=x-cY*.25-sY*.55, ey=y+.48, ez=z-sY*.25+cY*.55;cam.position.set(ex,ey,ez);cam.lookAt(ex+sY*cos(pr)*240,ey+sin(pr-.04)*240,ez-cY*cos(pr)*240);cam.rotateZ(-rr*.32);return;}
     if(cm==='orbit'){const oy=g.input.orbitYaw+st.yawRad, op=g.input.orbitPitch;cam.position.set(x-sin(oy)*cos(op)*21,y+sin(op)*21+2.5,z+cos(oy)*cos(op)*21);cam.lookAt(x,y+.8,z);return;}
-    const cov=g.coverCameraAngle, bk=cov?16.6:17.5, sd=cov?3.4:0, up=cov?5.9:4.5;
-    cam.position.set(x-sY*bk+cY*sd,y+up,z+cY*bk+sY*sd); cam.lookAt(x+sY*(cov?95:26)+cY*(cov?10:0),y+(cov?-10.8:.6),z-cY*(cov?95:26)+sY*(cov?10:0));
+    const cov=g.coverCameraAngle, bk=cov?14.2:17.5, sd=cov?3:0, up=cov?5:4.5;
+    cam.position.set(x-sY*bk+cY*sd,y+up,z+cY*bk+sY*sd); cam.lookAt(x+sY*(cov?62:26)+cY*(cov?6:0),y+(cov?-7.6:.6),z-cY*(cov?62:26)+sY*(cov?6:0));
   }
 
   projectWorldAnchors(w, h) {

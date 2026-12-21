@@ -115,7 +115,7 @@ export function spawnShedIceChunks(craft, st, count = 36, portBias = true, sprea
 export function setAircraftCockpitMode(craft, isCockpit) { if(craft){craft.extBody.visible=!isCockpit; craft.cockpitExt.visible=isCockpit;} }
 
 export function buildHangarDiorama() {
-  const g=new Group(), flM=std(0x28323e,.8,.2), tmM=std(0x5c3f2b,.84), stM=std(0x24303e,.5,.48), crateM=std(0xb37f48,.82), strapM=std(0x1c222a,.65);
+  const g=new Group(), flM=std(0x46586c,.8,.2), tmM=std(0x7a5638,.84), stM=std(0x3d546c,.5,.48), crateM=std(0xb37f48,.82), strapM=std(0x1c222a,.65);
   const drumM=std(0x1a78a3,.38,.36), bandM=std(0xe0f5ff,.45), rimM=std(0x17222c,.5,.6), redM=std(0xde4726,.42,.22), yelM=std(0xeda92e,.46), ductM=std(0xa4b6c7,.38,.55);
   const lmM=bas(0xffe19c), spM=bas(0xf2b63d), coneM=bas(0xffcf78,.085,{side:DoubleSide,depthWrite:false}), ridgeM=bas(0x091424);
   const scv=document.createElement('canvas'); scv.width=16; scv.height=64; const sctx=scv.getContext('2d'), sg=sctx.createRadialGradient(8,32,1,8,32,30);
@@ -138,7 +138,7 @@ export function buildHangarDiorama() {
   grp(g,8.8,-1,-1.8,0,[[bx(1.5,.2,1.1),rimM,0,-.12,0],[cy(.38,.38,1.15,12),redM,0,.42,0,0,0,PI/2],[cy(.04,.04,3.2,6),rimM,-1.4,.45,-.5,.3,0,1.2]]);
   grp(g,-.8,-1.08,-7.2,0,[[bx(1.05,.72,.72),yelM],[cy(.13,.13,3.5),ductM,.95,.65,1.45,.56,0,-.72],[sp(.38,7),bas(0xddeeff,.26),2,1.65,2.4]]);
   grp(g,6.1,-1.42,-6.5,PI*.68,[[cy(.24,.28,1.05),std(0x1f3347,.8),0,.92,0],[bx(.48,.52,.44),yelM,0,1.08,0],[sp(.2),std(0xd9b391,.8),0,1.62,0],[cy(.09,.09,.62,6),std(0x182028,.8),-.11,.31,0],[cy(.09,.09,.62,6),std(0x182028,.8),.11,.31,0],[sp(.15),bas(0xffdf80),-.38,1.26,.32]]);
-  for(const [col,iv,d,x,y,z] of [[0xffcb7a,4.5,52,3.5,6.8,-5.5],[0xffe3b0,4,46,10.2,6.4,5.8],[0x52a8ff,2.4,44,3,4.6,16.5]]){const l=new PointLight(col,iv,d,1); l.position.set(x,y,z); g.add(l);}
+  for(const [col,iv,d,x,y,z] of [[0xffcb7a,7.5,56,3.5,6.8,-5.5],[0xffe3b0,6.5,50,10.2,6.4,5.8],[0x52a8ff,3.6,48,3,4.6,16.5]]){const l=new PointLight(col,iv,d,1); l.position.set(x,y,z); g.add(l);}
   g.visible=false; g.userData={cargoCrates,deiceDrums}; return g;
 }
 

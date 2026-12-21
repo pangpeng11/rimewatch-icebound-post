@@ -29,6 +29,8 @@ export function applyBootRepair(c, afId) {
   return { ok: true, cost, msg: `Boots patched to 100% (-${cost} Kr)` };
 }
 
+export const nextSortieId=(s)=>encodeSortieId(s.stripIdx,s.jobIdx+1,s.airframeIdx,s.frontIdx,s.startStateIdx);
+
 export function settleSortieDebrief(c, sortie, st, perf) {
   const cond=c.fleet[sortie.airframe.id], discipline=evaluateJobDiscipline(st,sortie), layersCount=Object.values(st.layersCrossed||{}).filter(Boolean).length;
   let medal=0, medalLabel='NO MEDAL', grossPay=0, repairPenalty=0;
@@ -40,12 +42,13 @@ export function settleSortieDebrief(c, sortie, st, perf) {
     else{medal=1;medalLabel='BRONZE MEDAL';}
   } else if(st.phase==='DIVERTED'){grossPay=rnd(sortie.payEstimate*.35);medalLabel='SAFE DIVERSION';}
   else{repairPenalty=260;medalLabel='AIRFRAME DAMAGED';}
+  const grade=st.phase==='CRASHED'?'F':st.phase==='DIVERTED'?'D':medal===3&&st.touchdownFpm<=260&&abs(st.touchdownCenterM||0)<=9?'S':['C','C','B','A'][medal];
   const iceReportBonus=layersCount>=2?55:20, netPay=grossPay+iceReportBonus-perf.consumableCostKr-repairPenalty;
   c.day++; c.purseKr=max(150,c.purseKr+netPay); c.flightHours=rnd((c.flightHours+st.elapsedSec/3600)*10)/10; c.iceReportsLogged+=layersCount>=2?1:0;
   if(cond){cond.bootHealthPct=rnd(max(25,st.bootHealthPct));cond.airframeWearPct=rnd(max(35,cond.airframeWearPct-(st.phase==='CRASHED'?18:2)));cond.sortiesFlown++;}
   if(medal>(c.completedMedals[sortie.id]||0)) c.completedMedals[sortie.id]=medal;
   saveCampaign(c);
-  return {phase:st.phase,outcomeReason:st.outcomeReason,medal,medalLabel,discipline,grossPay,iceReportBonus,consumableCostKr:perf.consumableCostKr,repairPenalty,netPay,purseAfter:c.purseKr,peakIcePct:rnd(st.peakIceLoad*100),bootsUsed:st.bootsUsedCount,bootHealthAfter:rnd(st.bootHealthPct),touchdownFpm:st.touchdownFpm,maxGLoad:st.maxGLoad,fuelLeftKg:rnd(st.fuelKg),elapsedSec:rnd(st.elapsedSec),layersCount};
+  return {phase:st.phase,outcomeReason:st.outcomeReason,medal,medalLabel,grade,nextSortieId:nextSortieId(sortie),dayAfter:c.day,touchdownKt:st.touchdownKt||rnd(st.airspeedKt),touchdownCenterM:st.touchdownCenterM||0,recorder:st.recorder||[],bootRepairCostKr:rnd(max(0,100-rnd(st.bootHealthPct))*4.5),discipline,grossPay,iceReportBonus,consumableCostKr:perf.consumableCostKr,repairPenalty,netPay,purseAfter:c.purseKr,peakIcePct:rnd(st.peakIceLoad*100),bootsUsed:st.bootsUsedCount,bootHealthAfter:rnd(st.bootHealthPct),touchdownFpm:st.touchdownFpm,maxGLoad:st.maxGLoad,fuelLeftKg:rnd(st.fuelKg),elapsedSec:rnd(st.elapsedSec),layersCount};
 }
 
 export function clampLoadoutForSortie(l, sortie) {
@@ -73,4 +76,4 @@ export function loadCampaign() {
 }
 
 export function saveCampaign(c) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(c)); } catch {} }
-const KEY = 'rimewatch_campaign_v2', { min, max, round: rnd } = Math, cl = (v, a, b) => max(a, min(b, v));
+const KEY = 'rimewatch_campaign_v2', { min, max, abs, round: rnd } = Math, cl = (v, a, b) => max(a, min(b, v));

@@ -80,10 +80,10 @@ export function getIcingAerodynamicEffects(iceLoad, baseStallKt, weightRatio = 1
 }
 
 export const WEATHER_FRONTS=[
-  ['inversion','Warm-Front Inversion','WARM ALOFT','Freezing cloud shelf over fjord; +3°C melting layer sits above 2,850 ft.',1150,2650,850,2850,2.2,-5.5,3.4,.92,1.05,14,245,5,.45,9800,'#0a1730','#1c3a5e','#e89652','#263c57','#ffd294',11,62,.38,.54,.16],
-  ['drizzle','Freezing Drizzle','FAST ACCRETION','Supercooled coastal drizzle 550–2,350 ft; rapid rime build, warm melt near sea.',550,2350,420,9999,2.4,-3.2,-9,1,1.38,18,290,6,.55,7e3,'#0e1b30','#243a52','#7e98b3','#2b4057','#d2e2f0',18,125,.68,.24,.28],
-  ['coldsnap','Cold Snap Clear','AURORA FROST','Sub-zero arctic twilight with aurora overhead; thin dense shelf 1,250–2,050 ft.',1250,2050,220,9999,-1.5,-7.8,-14,.78,.85,10,35,3,.28,12e3,'#071326','#163154','#5685ad','#1f3652','#b0dcff',9,315,.24,.95,.44],
-  ['storm','Storm Relief Front','CROSSWIND GALE','Heavy snow squalls, 28 kt crosswind shear, severe cloud turbulence 850–2,750 ft.',850,2750,650,9999,2.1,-6,-12.5,.98,1.24,28,215,11,.92,6e3,'#0d192d','#243a52','#758ba1','#2c4057','#d8e3f0',11,210,.95,.26,.36],
+  ['inversion','Warm-Front Inversion','WARM ALOFT','Freezing cloud shelf over fjord; +3°C melting layer sits above 2,850 ft.',1150,2650,850,2850,2.2,-5.5,3.4,.92,1.05,14,245,5,.45,9800,'#1a4a7d','#4d84b8','#ffb35c','#6f93b4','#ffd9a0',11,62,.38,.54,.16],
+  ['drizzle','Freezing Drizzle','FAST ACCRETION','Supercooled coastal drizzle 550–2,350 ft; rapid rime build, warm melt near sea.',550,2350,420,9999,2.4,-3.2,-9,1,1.38,18,290,6,.55,7e3,'#1c3a5c','#456b8c','#b8cddd','#5d7d99','#e2eef8',18,125,.68,.24,.28],
+  ['coldsnap','Cold Snap Clear','AURORA FROST','Sub-zero arctic twilight with aurora overhead; thin dense shelf 1,250–2,050 ft.',1250,2050,220,9999,-1.5,-7.8,-14,.78,.85,10,35,3,.28,12e3,'#102a52','#2a5a8c','#7fb2d9','#3d6488','#c8e8ff',9,315,.24,.95,.44],
+  ['storm','Storm Relief Front','CROSSWIND GALE','Heavy snow squalls, 28 kt crosswind shear, severe cloud turbulence 850–2,750 ft.',850,2750,650,9999,2.1,-6,-12.5,.98,1.24,28,215,11,.92,6e3,'#1c344e','#46637f','#9fb8cc','#54748f','#e4eef8',11,210,.95,.26,.36],
 ].map(([id,name,short,summary,icingBaseFt,icingTopFt,warmLowMaxFt,warmAloftMinFt,surfaceTempC,icingPeakTempC,aloftTempC,moisturePeak,accretionMult,windKt,windDirDeg,gustKt,turbulencePeak,visibilityM,skyTopHex,skyMidHex,skyHorizonHex,fogHex,sunColorHex,sunElevDeg,sunAzimDeg,snowDensity,auroraStrength,darkFactor])=>({id,name,short,summary,icingBaseFt,icingTopFt,warmLowMaxFt,warmAloftMinFt,surfaceTempC,icingPeakTempC,aloftTempC,moisturePeak,accretionMult,windKt,windDirDeg,gustKt,turbulencePeak,visibilityM,skyTopHex,skyMidHex,skyHorizonHex,fogHex,sunColorHex,sunElevDeg,sunAzimDeg,snowDensity,auroraStrength,darkFactor}));
 
 export const getWeatherFront=(id)=>WEATHER_FRONTS.find((f)=>f.id===id)||WEATHER_FRONTS[0];

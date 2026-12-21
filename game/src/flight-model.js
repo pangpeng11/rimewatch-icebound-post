@@ -70,11 +70,12 @@ export function stepFlightPhysics(st, inp, sortie, strips, terrainFn, dt) {
   st.altFt=max(0,st.y*M_FT); st.aglFt=max(0,(st.y-sY0)*M_FT); st.maxAglFt=max(st.maxAglFt||0,st.aglFt); st.vsiFpm=st.vy*196.85;
   if(st.y<=sY0+2.15&&(st.onGround||st.vy<=.25)) evaluateTouchdownOrCrash(st,sortie,strips,gM,sY0);
   updateJobProgress(st,atmo,terrainFn,stepDt); updateHudWarnings(st,sortie,atmo);
+  if(!st.onGround&&st.elapsedSec-(st.recT||0)>=1){st.recT=st.elapsedSec;(st.recorder??=[]).push([rnd(st.altFt),rnd(st.airspeedKt),rnd(st.iceLoad*100)]);if(st.recorder.length>240)st.recorder.shift();}
   return atmo;
 }
 
 export function projectStallSinkTrajectory(st, sortie, strips, terrainFn, horizonSec = 6) {
-  const sim={...st,waypoints:[],activeParachutes:[],warnings:[],layersCrossed:{WARM:false,ICING:false,CLEAR:false},bootActiveTimer:0,pendingShedRemaining:0};
+  const sim={...st,recorder:[],waypoints:[],activeParachutes:[],warnings:[],layersCrossed:{WARM:false,ICING:false,CLEAR:false},bootActiveTimer:0,pendingShedRemaining:0};
   const pts=[{x:sim.x,y:sim.y,z:sim.z,stalling:sim.stalling,marginKt:sim.stallMarginKt}], neutral={throttleDelta:0,pitch:0,roll:0,rudder:0,brakes:false};
   for(let i=1,steps=rnd(horizonSec/.05);i<=steps;i++){
     stepFlightPhysics(sim,neutral,sortie,strips,terrainFn,.05);
@@ -102,12 +103,12 @@ export function evaluateTouchdownOrCrash(st, sortie, strips, gM, surfY) {
     const s=hit.strip, compat=isSurfaceCompatible(af,s.surface);
     if(s.surface==='water'&&af.id==='amphibian'&&st.gearDown) return crash('WATER FLIP — AMPHIBIAN WHEELS LEFT DOWN ON WATER');
     if(!compat&&(s.surface==='water'||af.id==='floatplane')) return crash(s.surface==='water'?`DITCHED IN WATER — ${af.name.toUpperCase()} HAS NO FLOATS`:`PONTOON SCRAPE ON ${s.surface.toUpperCase()}`);
-    st.onGround=true; st.onWater=s.surface==='water'; st.vy=0; st.touchdownFpm=rnd(sink); st.touchdownRollFrac=cl(hit.rollFrac,0,1); st.landedStripId=s.id;
+    st.onGround=true; st.onWater=s.surface==='water'; st.vy=0; st.touchdownFpm=rnd(sink); st.touchdownKt=rnd(st.airspeedKt); st.touchdownCenterM=rnd(hit.centerM); st.touchdownRollFrac=cl(hit.rollFrac,0,1); st.landedStripId=s.id;
     if(st.groundSpeedKt<12&&canEnd(s)) finish(s);
     return;
   }
   if(openW&&(af.id==='floatplane'||(af.id==='amphibian'&&!st.gearDown))){
-    st.onGround=st.onWater=true; st.vy=0; st.touchdownFpm=rnd(sink);
+    st.onGround=st.onWater=true; st.vy=0; st.touchdownFpm=rnd(sink); st.touchdownKt=rnd(st.airspeedKt); st.touchdownCenterM=0;
     if(st.phase==='FLIGHT'&&st.groundSpeedKt<15){st.phase='DIVERTED'; st.outcomeReason=`EMERGENCY FJORD WATER LANDING — ${rnd(sink)} FPM`;}
     return;
   }
@@ -149,7 +150,7 @@ export function createFlightState(s, l, cond) {
     bootActiveTimer:0,bootHealthPct:cond.bootHealthPct,bootsUsedCount:0,pendingShedTotal:0,pendingShedRemaining:0,shedBurstPending:0,
     lastBootMessage:'',timeInIcingSec:0,oatC:s.front.surfaceTempC,currentLayer:'WARM',layersCrossed:{WARM:false,ICING:false,CLEAR:false},
     dilemmaChoice:0,dilemmaPinned:false,waypoints:s.waypoints.map((w)=>({...w,done:false})),
-    dropsCompleted:0,dropsHit:0,activeParachutes:[],surveyGoodSec:0,touchdownFpm:0,touchdownRollFrac:0,
+    dropsCompleted:0,dropsHit:0,recorder:[],recT:0,touchdownKt:0,touchdownCenterM:0,activeParachutes:[],surveyGoodSec:0,touchdownFpm:0,touchdownRollFrac:0,
     landedStripId:null,outcomeReason:'',crashSummary:'',warnings:[],controlAileron:0,controlElevator:0,controlRudder:0,
   };
 }
@@ -165,7 +166,7 @@ const cl=(v,a,b)=>max(a,min(b,v));
 function findStrip(x, z, strips) {
   for(const s of strips){
     const dx=x-s.x, dz=z-s.z, r=(s.headingDeg*PI)/180, al=dx*sin(r)-dz*cos(r), cr=dx*cos(r)+dz*sin(r), hl=s.lengthM*.58;
-    if(abs(al)<=hl&&abs(cr)<=(s.surface==='water'?68:34)) return {strip:s,rollFrac:(al+hl)/(hl*2)};
+    if(abs(al)<=hl&&abs(cr)<=(s.surface==='water'?68:34)) return {strip:s,rollFrac:(al+hl)/(hl*2),centerM:cr};
   }
   return null;
 }
