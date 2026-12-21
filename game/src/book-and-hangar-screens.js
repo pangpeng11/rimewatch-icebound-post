@@ -63,7 +63,7 @@ root.innerHTML=`<div class="r-sc" style="background:linear-gradient(180deg,rgba(
 <b style="color:var(--amb)">DAY ${d.dayAfter||c.day} · NEXT SORTIE #${nx.id}</b><br><span style="font-size:16px">${nx.job.name} → ${nx.destStrip.name}</span><br><span class="r-mu">${nx.airframe.name} · ${nx.front.name} · pay ~${nx.payEstimate} KR</span>
 </div>
 <div class="r-row" style="justify-content:center">${bt(' r-bp','next-sortie','NEXT SORTIE · HANGAR →')}${bt(' r-ba','go-hangar','HANGAR & REPAIRS')}</div>
-<div class="r-fm" style="align-self:stretch;text-align:left;margin-top:14px">${ph(`FORECAST · ${nx.front.name.toUpperCase()}`)}${buildForecastBandHtml(nx.front)}</div>
+<div class="r-fm" style="align-self:stretch;text-align:left;margin-top:8px">${ph(`FORECAST · ${nx.front.name.toUpperCase()}`)}${buildForecastBandHtml(nx.front)}</div>
 </section>
 <section class="r-pn">
 ${ph('TOUCHDOWN AUDIT',`${ds.code} RWY ${String(rnd(ds.headingDeg/10)).padStart(2,'0')} · ${ds.lengthM}M ${ds.surface.toUpperCase()}`)}

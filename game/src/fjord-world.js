@@ -124,7 +124,7 @@ ring.rotation.y=-(rwyHdg*PI)/180; world.missionGroup.add(ring); world.waypointMe
 export function updateWorldAnimation(w, st, cam, dt, t) {
 const seq=floor(t*12)%7, {rabbitLights,boats,waypointMeshes,chuteMeshes,missionGroup,auroraMesh,auroraMat,activeFront,snowField:sf}=w;
 if(st&&w.papiLights) for(const pl of w.papiLights){const s=pl.strip,r=s.headingDeg*PI/180,dist=hypot(s.x-sin(r)*s.lengthM*.28-st.x,s.z+cos(r)*s.lengthM*.28-st.z),ang=Math.atan2(max(0,st.y-s.elevFt*FT_M),max(40,dist))*180/PI,reds=ang>3.5?0:ang>3.2?1:ang>=2.8?2:ang>=2.5?3:4; pl.mesh.material.color.setHex(pl.idx<reds?0xff4238:0xfff6d8);}
-for(const r of rabbitLights){const lit=7-r.seq===seq; r.mesh.material.color.setHex(lit?0xfff8dc:0xb88635); r.mesh.scale.setScalar(lit?1.6:.95);}
+for(const r of rabbitLights){const lit=7-r.seq===seq; r.mesh.material.color.setHex(lit?0xfff8dc:0xb88635); r.mesh.scale.setScalar(lit?1.35:.7);}
 for(const b of boats){const dr=((t*b[3])%1400)-700; b[4].position.set(b[0]+sin(b[2])*dr,0,b[1]-cos(b[2])*dr);}
 for(const it of waypointMeshes){if(it.wp.kind!=='approach')it.mesh.rotation.y=t*.75; it.mesh.material.opacity=it.wp.done?.1:.76+.18*sin(t*4);}
 while(chuteMeshes.length<st.activeParachutes.length){const cg=new Group(); cg.add(new Mesh(new Sph(5.5,10,6,0,PI*2,0,PI*.55),bas(0xff8c2b,1,{side:DoubleSide})),mk(new Box(2.2,2.2,2.2),bas(0xf4eee1),0,-7,0)); missionGroup.add(cg); chuteMeshes.push(cg);}
@@ -137,7 +137,7 @@ sf.pts.geometry.attributes.position.needsUpdate=true;
 }
 function buildAllFjordStrips(parent, rabbits, windsocks, papis) {
 const mats={paved:std(0x1e2733,.86),gravel:std(0x55483a,.88),snow:std(0xc4d9ec,.72),water:bas(0x1a6a9c,.5)};
-const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(1.15,8,8), rSph=new Sph(1.15,8,8);
+const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(1.15,8,8), rSph=new Sph(.85,8,8);
 const edges=[], greens=[], reds=[];
 for(const s of FJORD_STRIPS){
 const g=new Group(), wat=s.surface==='water', y=wat?.35:s.elevFt*FT_M+.35, rW=wat?54:44, L=s.lengthM;
@@ -152,7 +152,7 @@ const sock=new Group(); sock.position.set(rW*.5+14,0,L*.34);
 sock.add(mk(new Cyl(.35,.45,11,6),sM,0,5.5,0),mk(new Cone(1.5,6.4,8),bas(0xff6b24),0,10.6,-3.2,PI/2));
 g.add(sock,mk(new Box(14,7,18),hM,rW*.5+72,3.5,-L*.05),mk(new Sph(3.4,8,8),aM,rW*.5+72,11.5,-L*.05)); windsocks.push(sock);
 }
-for(let r=1;r<=6;r++){const rb=mk(rSph,rbM.clone(),0,3.2,L*.5+r*64); g.add(rb); rabbits.push({mesh:rb,seq:r});}
+for(let r=1;r<=6;r++){const rb=mk(rSph,rbM.clone(),0,1.1,L*.5+r*64); g.add(rb); rabbits.push({mesh:rb,seq:r});}
 parent.add(g);
 const rad=s.headingDeg*PI/180, sR=sin(rad), cR=cos(rad);
 for(let i=0;i<12;i++){const al=-L*.48+(i/11)*L*.96; for(const sd of [-1,1]){const cr=sd*rW*.6; edges.push([s.x+sR*al+cR*cr,y+1.7,s.z-cR*al+sR*cr]);}}
