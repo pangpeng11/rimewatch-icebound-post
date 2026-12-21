@@ -21,6 +21,7 @@ Flying through freezing fjord cloud layers visibly crusts your leading edges wit
   - **5 Airframes** (Fjord Twin-6 boot twin, Kestrel 185 alcohol single, Polar Ski-4 skiplane, Seabird Float floatplane, Narwhal Amphib all-surface amphibian)
   - **4 Weather Fronts** (Warm-Front Inversion, Freezing Drizzle, Cold Snap Clear with aurora, Storm Relief crosswind gale)
   - **2 Start States** (Clean Hangar / Frosted Dawn)
+- **Debrief Grade & Flight Recorder**: Every landing is graded (S/A/B/C, D for a safe diversion, F for damage) from the real touchdown audit — sink, centerline offset, touchdown speed — with an alt/speed/wing-ice recorder trace, pay/purse settlement, boot-wear consequence (repatch cost vs fly patched), and the next named sortie in the campaign.
 - **Persistent Hangar & Loadout Meta Loop**: Balance Fuel vs Cargo vs De-Ice Fluid against MTOW, inspect live clean-vs-iced stall speed & climb rate, and choose whether to spend your purse patching worn boots or fly worn.
 
 ## Run Locally
