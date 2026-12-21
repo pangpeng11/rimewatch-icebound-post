@@ -1,4 +1,3 @@
-// Procedural Web Audio: prop, wind, stall horn, boot hiss.
 export class AudioEngine {
 constructor(){this.ctx=null;this.muted=this.started=false;}
 unlock(){
