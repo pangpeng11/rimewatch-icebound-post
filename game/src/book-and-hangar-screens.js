@@ -51,7 +51,7 @@ function renderDebriefScreen(root, { campaign: c, sortie: s, debrief: d }, actio
   if(!d)return;
 const col=['#ff5e52','#e3965b','#d6e3f0','#ffd24d'][d.medal]||'#5ee0ff', nx=decodeSortie(d.nextSortieId||s.id);
 const asym=d.bootHealthAfter<80?max(2,rnd((86-d.bootHealthAfter)*.22)):0;
-root.innerHTML=`<div class="r-sc" style="background:linear-gradient(180deg,rgba(10,24,40,.55),rgba(6,13,22,.88))">${topBar('DEBRIEF',`SORTIE #${s.id} · ${s.job.name.toUpperCase()} → ${s.destStrip.name.toUpperCase()}`,`DAY ${d.dayAfter||c.day} · PURSE ${fmt(d.purseAfter)} KR`,bt('','go-book','SORTIE BOOK')+bt('','refly','REFLY'))}
+root.innerHTML=`<div class="r-sc" style="background:linear-gradient(180deg,rgba(110,160,210,.34),rgba(255,176,96,.30) 58%,rgba(34,60,88,.74))">${topBar('DEBRIEF',`SORTIE #${s.id} · ${s.job.name.toUpperCase()} → ${s.destStrip.name.toUpperCase()}`,`DAY ${d.dayAfter||c.day} · PURSE ${fmt(d.purseAfter)} KR`,bt('','go-book','SORTIE BOOK')+bt('','refly','REFLY'))}
   <div class="r-dg">
 <section class="r-pn r-dl">
 <div class="r-kk">GRADE · ${d.medalLabel}</div>
@@ -88,9 +88,9 @@ ${kpi('FUEL LEFT / PEAK G',`${d.fuelLeftKg} KG · ${d.maxGLoad.toFixed(2)} G`)}
 }
 function recorderSvg(d) {
 const rec=d.recorder||[];if(rec.length<2)return '<div class="r-mu">No recorder trace.</div>';
-const W=760,H=190,pA=max(...rec.map((p)=>p[0]),100),pK=max(...rec.map((p)=>p[1]),80);
+const W=760,H=190,pA=max(...rec.map((p)=>p[0]),100),pK=max(...rec.map((p)=>p[1]),80),pI=max(...rec.map((p)=>p[2]));
 const line=(k,pk)=>rec.map((p,i)=>`${(i/(rec.length-1)*W).toFixed(0)},${(H-14-p[k]/pk*(H-34)).toFixed(0)}`).join(' ');
-const traces=[[0,pA,'#ffbe55',12,`ALT peak ${fmt(pA)} FT`],[1,pK,'#5ee0ff',252,`SPEED peak ${pK} KT`],[2,100,'#ff7c73',492,`ICE peak ${d.peakIcePct}%`]];
+const traces=[[0,pA,'#ffbe55',12,`ALT peak ${fmt(pA)} FT`],[1,pK,'#5ee0ff',252,`SPEED peak ${pK} KT`],[2,100,'#ff7c73',492,`ICE rec peak ${pI}%`]];
 return `<svg class="r-rec" viewBox="0 0 ${W} ${H}">${[.25,.5,.75].map((f)=>`<line x1="0" y1="${H*f}" x2="${W}" y2="${H*f}" stroke="#6eafdf2e"/>`).join('')}
 ${traces.map(([k,pk,col,x,lbl])=>`<polyline points="${line(k,pk)}" fill="none" stroke="${col}" stroke-width="3"/><text x="${x}" y="22" fill="${col}" font="900 14px monospace">${lbl}</text>`).join('')}
 <text x="12" y="${H-4}" fill="#95b6cf" font="700 11px monospace">ICING DESCENT → BOOTS → FINAL → TOUCHDOWN ${d.touchdownFpm} FPM</text></svg>`;

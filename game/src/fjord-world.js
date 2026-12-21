@@ -1,7 +1,7 @@
 // Fjord world: terrain, strips, clouds, aurora, guidance ring/arrows.
 import { FJORD_STRIPS } from './sortie-generator.js';
 const TH=globalThis.THREE,{Group,Mesh,InstancedMesh,Vector3,Matrix4,Quaternion,Color,BoxGeometry:Box,SphereGeometry:Sph,CylinderGeometry:Cyl,PlaneGeometry:Pln,ConeGeometry:Cone,BufferAttribute,MeshStandardMaterial,MeshBasicMaterial,DoubleSide}=TH;
-const {PI,sin,cos,abs,min,max,pow,hypot,floor}=Math, FT_M=.3048, UP=new Vector3(0,1,0);
+const {PI,sin,cos,abs,min,max,pow,hypot,floor,sqrt}=Math, FT_M=.3048, UP=new Vector3(0,1,0);
 export function createFjordWorld(scene) {
   const wg=new Group(); scene.add(wg);
 const hemiLight=new TH.HemisphereLight(0xd6ecff,0x54708c,1.5), sunLight=new TH.DirectionalLight(0xffd9a0,2.05), fill=new TH.DirectionalLight(0x9cc8f2,.8);
@@ -51,7 +51,7 @@ gg.add(head); world.guidanceAnchors.push({x:end.x,y:end.y+16,z:end.z,label:stall
   if(dilemma?.options?.length===3){
 const sel=dilemma.options.find((o)=>o.key===dilemma.selectedKey), tx=sel?sel.targetX:sortie.destStrip.x, tz=sel?sel.targetZ:sortie.destStrip.z;
 const tAlt=(sel?sel.targetAltFt:sortie.destStrip.elevFt+120)*FT_M, dx=tx-st.x, dz=tz-st.z, dist=max(1,hypot(dx,dz)), rd=min(340,max(120,dist*.42)), rr=min(32,max(12,rd*.085));
-const ring=mk(new TH.TorusGeometry(rr,rr*.05,8,36),bas(sel?sel.color:0xffbe4d,.92),st.x+dx/dist*rd,max(sampleTerrainHeight(st.x+dx/dist*rd,st.z+dz/dist*rd)+20,st.y+(tAlt-st.y)*(rd/dist)),st.z+dz/dist*rd);
+const ring=mk(new TH.TorusGeometry(rr,rr*.05,8,36),bas(sel?sel.color:0xffbe4d,.92),st.x+dx/dist*rd,max(sampleTerrainHeight(st.x+dx/dist*rd,st.z+dz/dist*rd)+12,st.y+(tAlt-st.y)*min(1,sqrt(rd/dist)*1.6)),st.z+dz/dist*rd);
 ring.lookAt(st.x,st.y,st.z); ring.scale.setScalar(1+.05*sin(st.elapsedSec*4)); gg.add(ring);
   }
 if(!ringOnly&&dilemma?.active&&dilemma.options?.length===3){
@@ -132,7 +132,7 @@ sf.pts.geometry.attributes.position.needsUpdate=true;
 }
 function buildAllFjordStrips(parent, rabbits, windsocks, papis) {
 const mats={paved:std(0x1e2733,.86),gravel:std(0x55483a,.88),snow:std(0xc4d9ec,.72),water:bas(0x1a6a9c,.5)};
-const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(1.8,8,8), rSph=new Sph(2,8,8);
+const [sM,aM,gM,rM,rbM,wM]=[0xf8fcff,0xffc240,0x38ff8c,0xff4238,0xfff0b3,0xfff6d8].map((c)=>bas(c)), hM=std(0xd94426,.62), shM=std(0x64788c,.9), glM=bas(0xffcf70,.16,{depthWrite:false}), pSph=new Sph(1.15,8,8), rSph=new Sph(2,8,8);
   const edges=[], greens=[], reds=[];
   for(const s of FJORD_STRIPS){
 const g=new Group(), wat=s.surface==='water', y=wat?.35:s.elevFt*FT_M+.35, rW=wat?54:44, L=s.lengthM;
@@ -142,18 +142,18 @@ g.add(new Mesh(new Box(rW,.7,L),mats[s.surface]));
     if(!wat){
 for(let k=-3;k<=3;k++) if(k) g.add(mk(new Pln(2.3,24),sM,k*4.1,.45,L*.44,-PI/2));
 for(let i=0,n=floor(L/40);i<n;i++) g.add(mk(new Pln(2.4,20),sM,0,.45,-L*.42+(i/max(1,n-1))*L*.8,-PI/2));
-for(let p=0;p<4;p++){const pm=mk(pSph,(p<2?rM:wM).clone(),-rW*.5-11-p*5.4,2.8,L*.28); g.add(pm); papis.push({mesh:pm,strip:s,idx:p});}
+for(let p=0;p<4;p++){const pm=mk(pSph,(p<2?rM:wM).clone(),-rW*.5-14-p*4.6,2,L*.28); g.add(pm); papis.push({mesh:pm,strip:s,idx:p});}
 const sock=new Group(); sock.position.set(rW*.5+14,0,L*.34);
 sock.add(mk(new Cyl(.35,.45,11,6),sM,0,5.5,0),mk(new Cone(1.5,6.4,8),bas(0xff6b24),0,10.6,-3.2,PI/2));
-g.add(sock,mk(new Box(14,7,18),hM,rW*.5+24,3.5,-L*.14),mk(new Sph(3.4,8,8),aM,rW*.5+24,11.5,-L*.14)); windsocks.push(sock);
+g.add(sock,mk(new Box(14,7,18),hM,rW*.5+72,3.5,-L*.05),mk(new Sph(3.4,8,8),aM,rW*.5+72,11.5,-L*.05)); windsocks.push(sock);
     }
 for(let r=1;r<=6;r++){const rb=mk(rSph,rbM.clone(),0,3.2,L*.5+r*64); g.add(rb); rabbits.push({mesh:rb,seq:r});}
     parent.add(g);
 const rad=s.headingDeg*PI/180, sR=sin(rad), cR=cos(rad);
-for(let i=0;i<12;i++){const al=-L*.48+(i/11)*L*.96; for(const sd of [-1,1]){const cr=sd*rW*.6; edges.push([s.x+sR*al+cR*cr,y+2.6,s.z-cR*al+sR*cr]);}}
-for(let k=-2;k<=2;k++){const cr=k*6.8; greens.push([s.x-sR*L*.5+cR*cr,y+2.8,s.z+cR*L*.5+sR*cr]); reds.push([s.x+sR*L*.5+cR*cr,y+2.6,s.z-cR*L*.5+sR*cr]);}
+for(let i=0;i<12;i++){const al=-L*.48+(i/11)*L*.96; for(const sd of [-1,1]){const cr=sd*rW*.6; edges.push([s.x+sR*al+cR*cr,y+1.7,s.z-cR*al+sR*cr]);}}
+for(let k=-2;k<=2;k++){const cr=k*6.8; greens.push([s.x-sR*L*.5+cR*cr,y+1.6,s.z+cR*L*.5+sR*cr]); reds.push([s.x+sR*L*.5+cR*cr,y+1.6,s.z-cR*L*.5+sR*cr]);}
   }
-[[edges,aM,1.6],[greens,gM,1.8],[reds,rM,1.5]].forEach(([pts,mat,rad])=>{const im=new InstancedMesh(new Sph(rad,6,6),mat,pts.length); pts.forEach((p,i)=>im.setMatrixAt(i,_m.makeTranslation(p[0],p[1],p[2]))); im.instanceMatrix.needsUpdate=true; parent.add(im);});
+[[edges,aM,1.15],[greens,gM,1.05],[reds,rM,1]].forEach(([pts,mat,rad])=>{const im=new InstancedMesh(new Sph(rad,6,6),mat,pts.length); pts.forEach((p,i)=>im.setMatrixAt(i,_m.makeTranslation(p[0],p[1],p[2]))); im.instanceMatrix.needsUpdate=true; parent.add(im);});
 }
 function buildInstancedForestAndHarbours(parent) {
 const MAX=740, pineIm=new InstancedMesh(new Cone(5.2,18,6),std(0x1d4a3a,.92,{flatShading:true}),MAX), capIm=new InstancedMesh(new Cone(3.2,6.2,6),std(0xcbe0f0,.84,{flatShading:true}),MAX);
@@ -165,7 +165,7 @@ const s=.78+(i%7)*.16; setIm(pineIm,ti,tx,h+7.8*s,tz,i*.7,s,s,s); setIm(capIm,ti
   }
 pineIm.count=capIm.count=ti; pineIm.instanceMatrix.needsUpdate=capIm.instanceMatrix.needsUpdate=true; parent.add(pineIm,capIm);
   const cabs=[];
-for(const s of FJORD_STRIPS) for(let k=0;k<12;k++){const a=(k/12)*PI*2+s.headingDeg*PI/180, d=190+(k%3)*110, cx=s.x+cos(a)*d, cz=s.z+sin(a)*d, ch=sampleTerrainHeight(cx,cz); if(ch>=2) cabs.push([cx,ch,cz,a,k%3!==0]);}
+for(const s of FJORD_STRIPS) for(let k=0;k<12;k++){const a=(k/12)*PI*2+s.headingDeg*PI/180, d=190+(k%3)*110, cx=s.x+cos(a)*d, cz=s.z+sin(a)*d, ch=sampleTerrainHeight(cx,cz); if(ch>=2&&abs(sin(s.headingDeg*PI/180-a))<.82) cabs.push([cx,ch,cz,a,k%3!==0]);}
 const cabIm=new InstancedMesh(new Box(11,9,14),std(0xffffff,.82),cabs.length), roofIm=new InstancedMesh(new Cone(9.4,4.2,4),std(0x1f2d3c,.88,{flatShading:true}),cabs.length), winIm=new InstancedMesh(new Box(11.4,2.4,8),bas(0xffca57),cabs.length), cR=new Color(0x9e3222), cO=new Color(0xc48228);
 cabs.forEach(([x,y,z,rot,red],i)=>{setIm(cabIm,i,x,y+2.6,z,rot,1,1,1); cabIm.setColorAt(i,red?cR:cO); setIm(roofIm,i,x,y+9.1,z,rot+PI/4,1,1,1); setIm(winIm,i,x,y+4.2,z,rot,1,1,1);});
 cabIm.instanceMatrix.needsUpdate=roofIm.instanceMatrix.needsUpdate=winIm.instanceMatrix.needsUpdate=true; if(cabIm.instanceColor) cabIm.instanceColor.needsUpdate=true; parent.add(cabIm,roofIm,winIm);
